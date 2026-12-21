@@ -1,0 +1,1081 @@
+'use strict';
+/* =====================================================================
+   Ogarniam! – obowiązki domowe i zajęcia dodatkowe dla dzieci i rodziców
+   Wszystkie dane zapisywane są lokalnie w przeglądarce (localStorage).
+   ===================================================================== */
+
+const KEY = 'ogarniam.v1';
+const DAY_SHORT = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
+const DAY_LONG = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const ALL = [0, 1, 2, 3, 4, 5, 6];
+const WD = [1, 2, 3, 4, 5];
+const SCHOOL_EVE = [0, 1, 2, 3, 4]; // pakowanie plecaka: wieczór przed dniem szkolnym
+const AVATARS = ['🦊', '🐼', '🐯', '🦄', '🐸', '🐵', '🐨', '🦁', '🐰', '🐙', '🦖', '🐱', '🐶', '🐧', '🦋', '🐲'];
+const COLORS = ['#1CB0F6', '#FF4B4B', '#CE82FF', '#FF9600', '#58CC02', '#FF86D0', '#2BD9C4', '#FFC800'];
+const TASK_ICONS = ['📚', '🎒', '🥪', '📵', '🛁', '🛏️', '🗂️', '🧹', '🧸', '🍽️', '🫧', '🐶', '🐱', '🐾', '🪥', '👕', '🌱', '🗑️', '🎹', '📖'];
+const ACT_ICONS = ['⚽', '🕺', '🏊', '🇬🇧', '➗', '🎹', '🥋', '🎨', '🏀', '🎾', '🤸', '♟️', '🎻', '🚴', '🧪', '💃'];
+const XP_PER_LEVEL = 200;
+
+/* ---------- helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const pad = (n) => String(n).padStart(2, '0');
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dkey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const toMin = (hhmm) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const fmtMin = (m) => `${pad(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad(((m % 60) + 60) % 60)}`;
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const fmtMoney = (v) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(v || 0);
+const fmtDate = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
+const daysText = (days) => {
+  const s = [...days].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b));
+  if (s.length === 7) return 'codziennie';
+  if (s.length === 5 && WD.every((d) => s.includes(d))) return 'pon–pt';
+  if (s.length === 2 && s.includes(0) && s.includes(6)) return 'weekend';
+  return s.map((d) => DAY_SHORT[d]).join(', ');
+};
+const plural = (n, one, few, many) => {
+  if (n === 1) return one;
+  const n10 = n % 10, n100 = n % 100;
+  return n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? few : many;
+};
+
+/* ---------- default data ---------- */
+function defaultTasks() {
+  return [
+    { id: 'bed', title: 'Pościel łóżko', icon: '🛏️', points: 5, days: WD, time: '07:45', group: 'daily' },
+    { id: 'dog-am', title: 'Nakarm psa (rano)', icon: '🐶', points: 5, days: ALL, time: '08:00', group: 'home' },
+    { id: 'cat-am', title: 'Nakarm kota (rano)', icon: '🐱', points: 5, days: ALL, time: '08:00', group: 'home' },
+    { id: 'dish-out', title: 'Rozpakuj zmywarkę', icon: '🍽️', points: 10, days: ALL, time: '17:00', group: 'home' },
+    { id: 'homework', title: 'Odrób lekcje', icon: '📚', points: 15, days: WD, time: '18:00', group: 'daily' },
+    { id: 'dog-pm', title: 'Nakarm psa (wieczór)', icon: '🐶', points: 5, days: ALL, time: '18:00', group: 'home' },
+    { id: 'cat-pm', title: 'Nakarm kota (wieczór)', icon: '🐱', points: 5, days: ALL, time: '18:00', group: 'home' },
+    { id: 'vacuum', title: 'Odkurz pokój', icon: '🧹', points: 15, days: [3, 6], time: '18:00', group: 'home' },
+    { id: 'lunchbox', title: 'Umyj śniadaniówkę i bidon', icon: '🥪', points: 5, days: WD, time: '18:30', group: 'daily' },
+    { id: 'litter', title: 'Posprzątaj kuwetę kotom', icon: '🐾', points: 10, days: ALL, time: '19:00', group: 'home' },
+    { id: 'backpack', title: 'Spakuj plecak na jutro', icon: '🎒', points: 10, days: SCHOOL_EVE, time: '19:30', group: 'daily' },
+    { id: 'dish-in', title: 'Zapakuj zmywarkę', icon: '🫧', points: 10, days: ALL, time: '19:30', group: 'home' },
+    { id: 'phone', title: 'Odłóż telefon', icon: '📵', points: 15, days: ALL, time: '20:00', group: 'daily' },
+    { id: 'desk', title: 'Czyste biurko na wieczór', icon: '🗂️', points: 5, days: ALL, time: '20:30', group: 'daily' },
+    { id: 'bath', title: 'Kąpiel i gotowość do snu', icon: '🛁', points: 10, days: ALL, time: '21:00', group: 'daily' },
+    { id: 'room', title: 'Posprzątaj pokój', icon: '🧸', points: 20, days: [6], time: '13:00', group: 'home' },
+  ].map((t) => ({ ...t, days: [...t.days], kids: null }));
+}
+function defaultActivities() {
+  return [
+    { id: 'english', name: 'Angielski', icon: '🇬🇧', color: '#FF4B4B', days: [1, 4], time: '15:00', duration: 45, readyPts: 5, donePts: 10 },
+    { id: 'hiphop', name: 'Hip-hop', icon: '🕺', color: '#CE82FF', days: [1], time: '16:30', duration: 60, readyPts: 5, donePts: 15 },
+    { id: 'football', name: 'Piłka nożna', icon: '⚽', color: '#58CC02', days: [2, 4], time: '17:00', duration: 90, readyPts: 5, donePts: 15 },
+    { id: 'pool', name: 'Basen', icon: '🏊', color: '#1CB0F6', days: [3], time: '16:00', duration: 60, readyPts: 5, donePts: 15 },
+    { id: 'math', name: 'Matematyka', icon: '➗', color: '#FF9600', days: [5], time: '15:30', duration: 60, readyPts: 5, donePts: 10 },
+  ].map((a) => ({ ...a, kids: null }));
+}
+function defaultState() {
+  return {
+    version: 1,
+    kids: [],
+    currentKid: null,
+    tasks: defaultTasks(),
+    activities: defaultActivities(),
+    settings: {
+      pin: '1234',
+      moneyMode: 'rate', // 'rate' | 'tiers'
+      pointsPer: 10, moneyPer: 1, weeklyCap: 40,
+      tiers: [{ min: 150, amount: 10 }, { min: 300, amount: 20 }, { min: 450, amount: 30 }],
+      latePenalty: true, sound: true, notify: false,
+      readyWindow: 60, // ile minut przed zajęciami można oznaczyć gotowość
+    },
+    log: {},     // log[YYYY-MM-DD][kidId][key] = { t, pts, late }
+    adjust: [],  // { id, kid, date, pts, note }
+    payouts: [], // { kid, week, points, amount, t }
+    fired: {},   // fired[YYYY-MM-DD] = { "kid|key": true }
+  };
+}
+
+/* ---------- state ---------- */
+let S = load();
+const ui = { tab: 'today', ptab: 'tasks', parent: false, pin: '', pinThen: null, lastDate: dkey(new Date()) };
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.version === 1) {
+      const d = defaultState();
+      return { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+    }
+  } catch (e) { /* uszkodzone dane – start od nowa */ }
+  return defaultState();
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+
+const kidById = (id) => S.kids.find((k) => k.id === id);
+const curKid = () => kidById(S.currentKid) || S.kids[0];
+const applies = (item, kidId) => !item.kids || item.kids.length === 0 || item.kids.includes(kidId);
+const byTime = (a, b) => (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999);
+const tasksFor = (kidId, date) => S.tasks.filter((t) => t.days.includes(date.getDay()) && applies(t, kidId)).sort(byTime);
+const actsFor = (kidId, date) => S.activities.filter((a) => a.days.includes(date.getDay()) && applies(a, kidId)).sort(byTime);
+const recOf = (kidId, dk) => S.log[dk]?.[kidId] || {};
+const ensureRec = (kidId, dk) => ((S.log[dk] ??= {})[kidId] ??= {});
+
+/* ---------- points & money ---------- */
+function dayPoints(kidId, dk) {
+  let p = 0;
+  for (const v of Object.values(recOf(kidId, dk))) p += v.pts || 0;
+  for (const a of S.adjust) if (a.kid === kidId && a.date === dk) p += a.pts;
+  return p;
+}
+function totalPoints(kidId) {
+  let p = 0;
+  for (const dk of Object.keys(S.log)) for (const v of Object.values(S.log[dk][kidId] || {})) p += v.pts || 0;
+  for (const a of S.adjust) if (a.kid === kidId) p += a.pts;
+  return Math.max(0, p);
+}
+function weekPoints(kidId, monday) {
+  let p = 0;
+  for (let i = 0; i < 7; i++) p += dayPoints(kidId, dkey(addDays(monday, i)));
+  return Math.max(0, p);
+}
+function moneyFor(points) {
+  const s = S.settings;
+  if (s.moneyMode === 'tiers') {
+    let m = 0;
+    for (const t of s.tiers) if (points >= t.min) m = Math.max(m, t.amount);
+    return m;
+  }
+  let m = Math.round((points / Math.max(1, s.pointsPer)) * s.moneyPer * 100) / 100;
+  if (s.weeklyCap > 0) m = Math.min(m, s.weeklyCap);
+  return m;
+}
+function dayStatus(kidId, date) {
+  const today = dkey(new Date());
+  const dk = dkey(date);
+  if (dk > today) return 'future';
+  const items = tasksFor(kidId, date).filter((t) => t.group === 'daily');
+  if (!items.length) return 'none';
+  const r = recOf(kidId, dk);
+  const done = items.filter((t) => r[t.id]).length;
+  return done === items.length ? 'full' : done > 0 ? 'partial' : 'empty';
+}
+/* Postęp dnia: wszystkie obowiązki (codzienne + domowe) i zaliczone zajęcia.
+   Gotowość przed zajęciami daje punkty, ale nie blokuje ukończenia dnia. */
+function dayProgress(kidId, date = new Date()) {
+  const r = recOf(kidId, dkey(date));
+  const tasks = tasksFor(kidId, date), acts = actsFor(kidId, date);
+  const total = tasks.length + acts.length;
+  const done = tasks.filter((t) => r[t.id]).length + acts.filter((a) => r[`a:${a.id}:d`]).length;
+  const daily = tasks.filter((t) => t.group === 'daily');
+  return { done, total, left: total - done, dailyDone: daily.length > 0 && daily.every((t) => r[t.id]) };
+}
+function streak(kidId) {
+  const kid = kidById(kidId);
+  let d = new Date(), s = 0;
+  if (dayStatus(kidId, d) === 'full') s++;
+  for (let i = 0; i < 400; i++) {
+    d = addDays(d, -1);
+    if (kid?.created && dkey(d) < kid.created) break;
+    const st = dayStatus(kidId, d);
+    if (st === 'none') continue;
+    if (st === 'full') s++; else break;
+  }
+  return s;
+}
+
+/* ---------- mascot ---------- */
+function mascot(mood = 'happy', size = 92) {
+  const eyes = mood === 'party'
+    ? `<path d="M28 52 Q36 42 44 52" stroke="#3C3C3C" stroke-width="4" fill="none" stroke-linecap="round"/>
+       <path d="M56 52 Q64 42 72 52" stroke="#3C3C3C" stroke-width="4" fill="none" stroke-linecap="round"/>`
+    : mood === 'sleepy'
+      ? `<path d="M28 52 Q36 58 44 52" stroke="#3C3C3C" stroke-width="4" fill="none" stroke-linecap="round"/>
+       <path d="M56 52 Q64 58 72 52" stroke="#3C3C3C" stroke-width="4" fill="none" stroke-linecap="round"/>`
+      : `<circle cx="36" cy="50" r="10" fill="#fff"/><circle cx="64" cy="50" r="10" fill="#fff"/>
+       <circle cx="38" cy="52" r="5.5" fill="#3C3C3C"/><circle cx="66" cy="52" r="5.5" fill="#3C3C3C"/>
+       <circle cx="40" cy="49" r="2" fill="#fff"/><circle cx="68" cy="49" r="2" fill="#fff"/>`;
+  const mouth = mood === 'party'
+    ? `<path d="M38 64 Q50 84 62 64 Z" fill="#B5470B"/><path d="M43 70 Q50 76 57 70" fill="#FF7A7A"/>`
+    : `<path d="M40 66 Q50 77 60 66" stroke="#6B3E00" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  return `<svg class="mascot" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M50 16 C46 4 34 4 32 9 C39 11 45 13 50 21" fill="#58CC02"/>
+    <path d="M50 18 C56 5 70 7 70 12 C63 14 56 16 50 23" fill="#46A302"/>
+    <ellipse cx="50" cy="92" rx="26" ry="5" fill="rgba(0,0,0,.08)"/>
+    <ellipse cx="50" cy="56" rx="38" ry="35" fill="#FFC800"/>
+    <ellipse cx="50" cy="66" rx="27" ry="22" fill="#FFDB4D"/>
+    <ellipse cx="22" cy="60" rx="7" ry="12" fill="#FFC800" transform="rotate(${mood === 'party' ? -40 : 15} 22 60)"/>
+    <ellipse cx="78" cy="60" rx="7" ry="12" fill="#FFC800" transform="rotate(${mood === 'party' ? 40 : -15} 78 60)"/>
+    ${eyes}
+    <ellipse cx="25" cy="63" rx="6" ry="3.5" fill="#FF8FA3" opacity=".7"/>
+    <ellipse cx="75" cy="63" rx="6" ry="3.5" fill="#FF8FA3" opacity=".7"/>
+    ${mouth}
+  </svg>`;
+}
+
+/* ---------- views ---------- */
+function topbar() {
+  const k = curKid();
+  const st = streak(k.id);
+  const wp = weekPoints(k.id, mondayOf(new Date()));
+  return `<header class="topbar">
+    <button class="kid-btn" data-act="switchKid" aria-label="Zmień dziecko">
+      <span class="avatar" style="background:${k.color}">${k.avatar}</span>
+      <span class="kid-name">${esc(k.name)}</span>
+      ${S.kids.length > 1 ? '<span class="muted">▾</span>' : ''}
+    </button>
+    <div class="stats">
+      <span class="stat fire ${st ? '' : 'dim'}" id="st-fire" title="Seria dni">🔥${st}</span>
+      <span class="stat star" id="st-star" title="Punkty w tym tygodniu">⭐${wp}</span>
+      <span class="stat coin" id="st-coin" title="Kieszonkowe w tym tygodniu">💰${fmtMoney(moneyFor(wp)).replace(/\s?zł/, '')}</span>
+    </div>
+  </header>`;
+}
+
+function bottomNav() {
+  const items = [['today', '🏠', 'Dziś'], ['week', '📅', 'Tydzień'], ['money', '💰', 'Kieszonkowe'], ['parent', ui.parent ? '🔓' : '🔒', 'Rodzic']];
+  return `<nav class="bottomnav"><div class="inner">${items.map(([id, ico, label]) =>
+    `<button class="nav-btn ${ui.tab === id ? 'active' : ''}" data-act="tab" data-id="${id}"><span class="ico">${ico}</span>${label}</button>`).join('')}</div></nav>`;
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Dobranoc';
+  if (h < 11) return 'Dzień dobry';
+  if (h < 18) return 'Cześć';
+  return 'Dobry wieczór';
+}
+
+function nextUp(kidId) {
+  const now = new Date(), m = nowMin(), dk = dkey(now), r = recOf(kidId, dk);
+  const list = [];
+  for (const t of tasksFor(kidId, now)) if (!r[t.id]) list.push({ at: toMin(t.time) ?? 1439, label: `${t.icon} ${t.title}`, when: t.time ? `do ${t.time}` : 'dziś' });
+  for (const a of actsFor(kidId, now)) {
+    const T = toMin(a.time);
+    if (!r[`a:${a.id}:r`] && m < T) list.push({ at: T - 30, label: `${a.icon} ${a.name}`, when: `o ${a.time} – przygotuj się` });
+    else if (!r[`a:${a.id}:d`]) list.push({ at: T + a.duration, label: `${a.icon} ${a.name}`, when: 'odhacz po zajęciach' });
+  }
+  list.sort((a, b) => a.at - b.at);
+  return list;
+}
+
+function viewToday() {
+  const kid = curKid();
+  const now = new Date(), dk = dkey(now), r = recOf(kid.id, dk), m = nowMin();
+  const tasks = tasksFor(kid.id, now), acts = actsFor(kid.id, now);
+  const daily = tasks.filter((t) => t.group === 'daily'), home = tasks.filter((t) => t.group !== 'daily');
+  const { done, total } = dayProgress(kid.id);
+  const pct = total ? Math.round((done / total) * 100) : 100;
+  const left = nextUp(kid.id);
+  const allDailyDone = daily.length > 0 && daily.every((t) => r[t.id]);
+  const tp = totalPoints(kid.id), level = Math.floor(tp / XP_PER_LEVEL) + 1, xp = tp % XP_PER_LEVEL;
+
+  let title, msg, mood = 'happy';
+  if (!left.length) { title = `Brawo, ${esc(kid.name)}! 🎉`; msg = 'Wszystko na dziś ogarnięte. Jesteś super!'; mood = 'party'; }
+  else if (m >= 21 * 60) { title = `${greeting()}, ${esc(kid.name)}!`; msg = `Już późno! Zostało: ${left.length}. Najpierw: ${left[0].label}`; mood = 'sleepy'; }
+  else {
+    title = `${greeting()}, ${esc(kid.name)}!`;
+    msg = `Do ogarnięcia: <b>${left.length}</b> ${plural(left.length, 'rzecz', 'rzeczy', 'rzeczy')}. Następne: <b>${esc(left[0].label)}</b> <span class="chip time">${esc(left[0].when)}</span>`;
+    if (allDailyDone) mood = 'party';
+  }
+
+  return `
+  <section class="hero">
+    ${mascot(mood)}
+    <div class="bubble"><h2>${title}</h2><p>${msg}</p></div>
+  </section>
+
+  <section class="card">
+    <div class="progress-label"><span>Dzisiejszy postęp</span><b>${done}/${total}</b></div>
+    <div class="progress"><span style="width:${pct}%"></span></div>
+    <div style="height:14px"></div>
+    ${weekStrip(kid.id)}
+    <div style="height:12px"></div>
+    <div class="progress-label"><span>🏅 Poziom ${level}</span><span>${xp}/${XP_PER_LEVEL} XP</span></div>
+    <div class="progress blue"><span style="width:${(xp / XP_PER_LEVEL) * 100}%"></span></div>
+  </section>
+
+  ${acts.length ? `<h2 class="section-title">🏃 Zajęcia dziś <span class="count">${acts.length}</span></h2>
+  <div class="list">${acts.map((a) => actCard(a, r, m)).join('')}</div>` : ''}
+
+  <h2 class="section-title">✅ Codzienne <span class="count">${daily.filter((t) => r[t.id]).length}/${daily.length}</span></h2>
+  <div class="list">${daily.length ? daily.map((t) => taskRow(t, r, m)).join('') : emptyBox('😎', 'Dziś brak codziennych obowiązków')}</div>
+
+  <h2 class="section-title">🏠 Domowe <span class="count">${home.filter((t) => r[t.id]).length}/${home.length}</span></h2>
+  <div class="list">${home.length ? home.map((t) => taskRow(t, r, m)).join('') : emptyBox('🎈', 'Dziś brak obowiązków domowych')}</div>
+  `;
+}
+
+function emptyBox(ico, txt) { return `<div class="card empty"><div class="big">${ico}</div>${txt}</div>`; }
+
+function weekStrip(kidId) {
+  const mon = mondayOf(new Date()), today = dkey(new Date());
+  return `<div class="week-strip">${[0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const d = addDays(mon, i), st = dayStatus(kidId, d), isToday = dkey(d) === today;
+    const inner = st === 'full' ? '🔥' : st === 'partial' ? '½' : st === 'none' ? '·' : '';
+    return `<div class="wday ${isToday ? 'today' : ''}"><div class="wdot ${st === 'none' ? 'empty' : st}">${inner}</div>${DAY_SHORT[d.getDay()]}</div>`;
+  }).join('')}</div>`;
+}
+
+function taskRow(t, r, m) {
+  const rec = r[t.id];
+  const T = toMin(t.time);
+  let chip = '';
+  if (rec) chip = rec.late ? `<span class="chip late">spóźnione · +${rec.pts}</span>` : `<span class="chip ok">+${rec.pts} pkt</span>`;
+  else if (T != null) {
+    if (m > T) chip = `<span class="chip late">⏰ po ${t.time}${S.settings.latePenalty ? ' · ½ pkt' : ''}</span>`;
+    else if (T - m <= 30) chip = `<span class="chip soon">⏳ za ${T - m} min</span>`;
+    else chip = `<span class="chip time">do ${t.time}</span>`;
+  }
+  return `<div class="task ${t.group !== 'daily' ? 'home' : ''} ${rec ? 'done' : ''}" data-act="toggleTask" data-id="${t.id}" role="button" aria-pressed="${!!rec}">
+    <div class="t-ico">${t.icon}</div>
+    <div class="grow">
+      <div class="t-title">${esc(t.title)}</div>
+      <div class="t-meta">${chip}${rec ? '' : `<span class="chip pts">⭐ ${t.points}</span>`}</div>
+    </div>
+    <div class="check">✓</div>
+  </div>`;
+}
+
+function actCard(a, r, m) {
+  const T = toMin(a.time), end = T + a.duration, open = T - S.settings.readyWindow;
+  const ready = r[`a:${a.id}:r`], done = r[`a:${a.id}:d`];
+  let badge;
+  if (done) badge = '✅ zaliczone';
+  else if (m < T) badge = T - m <= 90 ? `za ${T - m} min` : `${a.time}`;
+  else if (m < end) badge = '▶ trwa teraz';
+  else badge = 'po zajęciach';
+
+  let readyBtn;
+  if (ready) readyBtn = `<button class="btn done" data-act="actReady" data-id="${a.id}">✓ Gotowe!<small>+${ready.pts} pkt</small></button>`;
+  else if (m < open) readyBtn = `<button class="btn" disabled>🎒 Gotowość<small>od ${fmtMin(open)}</small></button>`;
+  else if (m < T) readyBtn = `<button class="btn orange ${T - m <= 30 ? 'pulse' : ''}" data-act="actReady" data-id="${a.id}">🎒 Spakowane, gotowe!<small>+${a.readyPts} pkt</small></button>`;
+  else readyBtn = `<button class="btn" disabled>🎒 Gotowość<small>przegapiona</small></button>`;
+
+  let doneBtn;
+  if (done) doneBtn = `<button class="btn done" data-act="actDone" data-id="${a.id}">✓ Zaliczone!<small>+${done.pts} pkt</small></button>`;
+  else if (m < T) doneBtn = `<button class="btn" disabled>✅ Odhacz zajęcia<small>od ${a.time}</small></button>`;
+  else doneBtn = `<button class="btn blue ${m >= end ? 'pulse' : ''}" data-act="actDone" data-id="${a.id}">✅ Byłem/am!<small>+${a.donePts} pkt</small></button>`;
+
+  return `<div class="act">
+    <div class="act-head" style="--ac:${a.color}">
+      <div class="a-ico">${a.icon}</div>
+      <div><h3>${esc(a.name)}</h3><div class="a-time">${a.time}–${fmtMin(end)}</div></div>
+      <span class="a-badge">${badge}</span>
+    </div>
+    <div class="act-body">
+      <div><div class="act-step">1 · Przed</div>${readyBtn}</div>
+      <div><div class="act-step">2 · Po</div>${doneBtn}</div>
+    </div>
+  </div>`;
+}
+
+function viewWeek() {
+  const kid = curKid(), mon = mondayOf(new Date()), today = dkey(new Date());
+  return `<h2 class="section-title">📅 Mój tydzień</h2>
+  <p class="muted small" style="margin:0 2px">Zajęcia i obowiązki od poniedziałku do niedzieli.</p>
+  ${[0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const d = addDays(mon, i), dk = dkey(d), r = recOf(kid.id, dk);
+    const tasks = tasksFor(kid.id, d), acts = actsFor(kid.id, d), st = dayStatus(kid.id, d);
+    const pts = dayPoints(kid.id, dk);
+    const badge = st === 'full' ? '<span class="chip ok">🔥 ogarnięte</span>' : st === 'future' ? '' : st === 'partial' ? '<span class="chip soon">½ częściowo</span>' : st === 'empty' ? '<span class="chip late">nieogarnięte</span>' : '';
+    return `<section class="card daycard ${dk === today ? 'today' : ''}">
+      <div class="dh"><h3>${DAY_LONG[d.getDay()]}</h3><span class="muted small">${fmtDate(d)}</span>
+        <span style="margin-left:auto;display:flex;gap:4px">${badge}${pts ? `<span class="chip pts">⭐ ${pts}</span>` : ''}</span></div>
+      ${acts.length ? `<div class="mini-acts">${acts.map((a) => `<div class="mini-act" style="background:${a.color}">${a.icon} <b>${esc(a.name)}</b>
+        ${r[`a:${a.id}:d`] ? '✅' : ''}<span class="tm">${a.time}–${fmtMin(toMin(a.time) + a.duration)}</span></div>`).join('')}</div>` : '<div class="muted small">Brak zajęć dodatkowych 🎈</div>'}
+      <div class="task-icons">${tasks.map((t) => `<span class="${r[t.id] ? 'ok' : ''}" title="${esc(t.title)}${t.time ? ' · ' + t.time : ''}">${t.icon}</span>`).join('')}</div>
+    </section>`;
+  }).join('')}`;
+}
+
+function viewMoney() {
+  const kid = curKid(), mon = mondayOf(new Date()), today = dkey(new Date());
+  const wp = weekPoints(kid.id, mon), amount = moneyFor(wp), s = S.settings;
+  const dayPts = [0, 1, 2, 3, 4, 5, 6].map((i) => Math.max(0, dayPoints(kid.id, dkey(addDays(mon, i)))));
+  const max = Math.max(30, ...dayPts);
+
+  let progressBox;
+  if (s.moneyMode === 'tiers') {
+    const tiers = [...s.tiers].sort((a, b) => a.min - b.min);
+    const next = tiers.find((t) => wp < t.min);
+    progressBox = `<div class="progress-label"><span>${next ? `Do progu ${fmtMoney(next.amount)}` : 'Najwyższy próg osiągnięty! 🏆'}</span><b>${next ? `${next.min - wp} pkt` : ''}</b></div>
+      <div class="progress yellow"><span style="width:${next ? Math.min(100, (wp / next.min) * 100) : 100}%"></span></div>
+      <div style="height:12px"></div>
+      <div class="tier-list">${tiers.map((t) => `<div class="tier ${wp >= t.min ? 'reached' : ''}"><span>${wp >= t.min ? '✅' : '🎯'} od ${t.min} pkt</span><b>${fmtMoney(t.amount)}</b></div>`).join('')}</div>`;
+  } else {
+    const capPts = s.weeklyCap > 0 ? Math.ceil((s.weeklyCap / s.moneyPer) * s.pointsPer) : null;
+    progressBox = `<div class="progress-label"><span>${s.pointsPer} pkt = ${fmtMoney(s.moneyPer)}</span><b>${capPts ? `max ${fmtMoney(s.weeklyCap)}` : ''}</b></div>
+      ${capPts ? `<div class="progress yellow"><span style="width:${Math.min(100, (wp / capPts) * 100)}%"></span></div>
+      <p class="muted small" style="margin:8px 0 0">${wp >= capPts ? 'Maksimum osiągnięte! 🏆' : `Jeszcze ${capPts - wp} pkt do maksimum`}</p>` : ''}`;
+  }
+
+  const history = [];
+  for (let w = 1; w <= 6; w++) {
+    const m = addDays(mon, -7 * w), wk = dkey(m), pts = weekPoints(kid.id, m);
+    const paid = S.payouts.find((p) => p.kid === kid.id && p.week === wk);
+    if (!pts && !paid) continue;
+    history.push(`<div class="item"><div class="i-ico">${paid ? '✅' : '🪙'}</div><div class="grow">
+      <div class="i-title">${fmtDate(m)} – ${fmtDate(addDays(m, 6))}</div><div class="i-sub">⭐ ${pts} pkt</div></div>
+      <div style="text-align:right"><b>${fmtMoney(paid ? paid.amount : moneyFor(pts))}</b><div class="i-sub">${paid ? 'wypłacone' : 'do wypłaty'}</div></div>
+      ${paid ? '' : `<button class="btn sm" data-act="payout" data-week="${wk}">Wypłać</button>`}</div>`);
+  }
+  const curPaid = S.payouts.find((p) => p.kid === kid.id && p.week === dkey(mon));
+  const adj = S.adjust.filter((a) => a.kid === kid.id && a.date >= dkey(mon)).slice(-5).reverse();
+
+  return `<section class="card money-hero">
+    <div class="muted small">KIESZONKOWE W TYM TYGODNIU</div>
+    <div class="amount">${fmtMoney(curPaid ? curPaid.amount : amount)}</div>
+    <div class="pts">⭐ ${wp} pkt · ${fmtDate(mon)}–${fmtDate(addDays(mon, 6))} ${curPaid ? '· ✅ wypłacone' : ''}</div>
+    <div style="height:14px"></div>
+    <div style="text-align:left">${progressBox}</div>
+  </section>
+
+  <section class="card">
+    <h3>📊 Punkty dzień po dniu</h3>
+    <div class="bars">${dayPts.map((p, i) => {
+      const d = addDays(mon, i);
+      return `<div class="bar ${dkey(d) === today ? 'today' : ''}"><span class="v">${p || ''}</span><div class="b" style="height:${(p / max) * 100}%"></div>${DAY_SHORT[d.getDay()]}</div>`;
+    }).join('')}</div>
+  </section>
+
+  ${adj.length ? `<section class="card"><h3>🎁 Bonusy od rodzica</h3><div class="list" style="margin-top:10px">${adj.map((a) =>
+    `<div class="item"><div class="i-ico">${a.pts >= 0 ? '🎁' : '⚠️'}</div><div class="grow"><div class="i-title">${esc(a.note || (a.pts >= 0 ? 'Bonus' : 'Korekta'))}</div><div class="i-sub">${fmtDate(fromKey(a.date))}</div></div><b>${a.pts > 0 ? '+' : ''}${a.pts}</b></div>`).join('')}</div></section>` : ''}
+
+  <section class="card">
+    <h3>🗓️ Poprzednie tygodnie</h3>
+    <div class="list" style="margin-top:10px">${history.length ? history.join('') : '<div class="muted small">Tu pojawi się historia kieszonkowego.</div>'}</div>
+    ${!curPaid ? `<div style="height:10px"></div><button class="btn ghost block" data-act="payout" data-week="${dkey(mon)}">💸 Wypłać ten tydzień (rodzic)</button>` : ''}
+  </section>`;
+}
+
+/* ---------- parent ---------- */
+function viewParent() {
+  if (!ui.parent) return pinScreen('Strefa rodzica', 'Wpisz PIN, aby zarządzać obowiązkami i kieszonkowym');
+  const tabs = [['tasks', '✅ Obowiązki'], ['acts', '🏃 Zajęcia'], ['kids', '👧 Dzieci'], ['money', '💰 Kieszonkowe'], ['settings', '⚙️ Ustawienia']];
+  const body = { tasks: pTasks, acts: pActs, kids: pKids, money: pMoney, settings: pSettings }[ui.ptab]();
+  return `<div class="row"><h2 class="section-title grow" style="margin:0">👨‍👩‍👧 Panel rodzica</h2>
+    <button class="btn ghost sm" data-act="lock">🔒 Zablokuj</button></div>
+  <div class="tabs">${tabs.map(([id, l]) => `<button class="tab ${ui.ptab === id ? 'active' : ''}" data-act="ptab" data-id="${id}">${l}</button>`).join('')}</div>
+  ${body}`;
+}
+
+function pinScreen(title, sub) {
+  return `<div class="pin-wrap">
+    ${mascot('happy', 80)}
+    <h2>${title}</h2><p class="muted small" style="margin:-8px 0 0;text-align:center">${sub}</p>
+    <div class="pin-dots" id="pin-dots">${[0, 1, 2, 3].map((i) => `<span class="${i < ui.pin.length ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '⌫'].map((k) => `<button data-act="pin" data-k="${k}">${k}</button>`).join('')}</div>
+    ${S.settings.pin === '1234' ? '<p class="muted small">Domyślny PIN: 1234 (zmień go w ustawieniach)</p>' : ''}
+  </div>`;
+}
+
+function kidsText(item) {
+  if (!item.kids || !item.kids.length || S.kids.length < 2) return '';
+  return ' · ' + item.kids.map((id) => kidById(id)?.avatar || '').join('');
+}
+
+function pTasks() {
+  const groups = [['daily', '✅ Codzienne'], ['home', '🏠 Domowe']];
+  return groups.map(([g, label]) => {
+    const list = S.tasks.filter((t) => t.group === g).sort(byTime);
+    return `<h3 class="section-title">${label} <span class="count">${list.length}</span></h3>
+    <div class="list">${list.map((t) => `<div class="item">
+      <div class="i-ico">${t.icon}</div>
+      <div class="grow"><div class="i-title">${esc(t.title)}</div>
+      <div class="i-sub">${daysText(t.days)}${t.time ? ' · do ' + t.time : ''} · ⭐ ${t.points}${kidsText(t)}</div></div>
+      <button class="icon-btn" data-act="editTask" data-id="${t.id}" aria-label="Edytuj">✏️</button></div>`).join('')}</div>`;
+  }).join('') + `<button class="btn block" data-act="editTask" data-id="">➕ Dodaj obowiązek</button>`;
+}
+
+function pActs() {
+  const list = [...S.activities].sort(byTime);
+  return `<p class="muted small" style="margin:0 2px">Dziecko dostaje przypomnienie 30 min przed zajęciami, oznacza gotowość (okno: ${S.settings.readyWindow} min przed startem), a po zajęciach je odhacza.</p>
+  <div class="list">${list.map((a) => `<div class="item">
+    <div class="i-ico" style="background:${a.color};border-radius:12px;height:40px;display:grid;place-items:center">${a.icon}</div>
+    <div class="grow"><div class="i-title">${esc(a.name)}</div>
+    <div class="i-sub">${daysText(a.days)} · ${a.time} (${a.duration} min) · ⭐ ${a.readyPts}+${a.donePts}${kidsText(a)}</div></div>
+    <button class="icon-btn" data-act="editAct" data-id="${a.id}" aria-label="Edytuj">✏️</button></div>`).join('')}</div>
+  <button class="btn block" data-act="editAct" data-id="">➕ Dodaj zajęcia</button>`;
+}
+
+function pKids() {
+  const now = new Date(), mon = mondayOf(now);
+  return `<div class="list">${S.kids.map((k) => {
+    const { done, total } = dayProgress(k.id);
+    const wp = weekPoints(k.id, mon);
+    return `<div class="card">
+      <div class="row"><span class="avatar lg" style="background:${k.color}">${k.avatar}</span>
+      <div class="grow"><h3>${esc(k.name)}</h3><div class="muted small">Dziś: ${done}/${total} · 🔥 ${streak(k.id)} · ⭐ ${wp} pkt (${fmtMoney(moneyFor(wp))})</div></div>
+      <button class="icon-btn" data-act="editKid" data-id="${k.id}">✏️</button></div>
+      <div style="height:10px"></div>
+      <div class="progress"><span style="width:${total ? (done / total) * 100 : 100}%"></span></div>
+      <div style="height:12px"></div>
+      <div class="grid2"><button class="btn sm orange" data-act="bonus" data-id="${k.id}">🎁 Bonus / korekta</button>
+      <button class="btn sm blue" data-act="viewAs" data-id="${k.id}">👀 Widok dziecka</button></div>
+    </div>`;
+  }).join('')}</div>
+  <button class="btn block" data-act="editKid" data-id="">➕ Dodaj dziecko</button>`;
+}
+
+function pMoney() {
+  const s = S.settings, mon = mondayOf(new Date());
+  return `<section class="card">
+    <h3>Zasady kieszonkowego</h3><div style="height:10px"></div>
+    <div class="chips">
+      <label class="chk"><input type="radio" name="mm" value="rate" data-act="moneyMode" ${s.moneyMode === 'rate' ? 'checked' : ''}><span>💱 Stawka za punkty</span></label>
+      <label class="chk"><input type="radio" name="mm" value="tiers" data-act="moneyMode" ${s.moneyMode === 'tiers' ? 'checked' : ''}><span>🪜 Progi punktowe</span></label>
+    </div><div style="height:14px"></div>
+    ${s.moneyMode === 'rate' ? `
+      <div class="grid3">
+        <div class="field"><label>Punkty</label><input class="input" type="number" min="1" data-set="pointsPer" value="${s.pointsPer}"></div>
+        <div class="field"><label>= zł</label><input class="input" type="number" min="0" step="0.5" data-set="moneyPer" value="${s.moneyPer}"></div>
+        <div class="field"><label>Max / tydz.</label><input class="input" type="number" min="0" step="1" data-set="weeklyCap" value="${s.weeklyCap}"></div>
+      </div>
+      <p class="muted small" style="margin:0">Np. 10 pkt = 1 zł, maksymalnie 40 zł tygodniowo (0 = bez limitu).</p>` : `
+      <div class="list">${s.tiers.map((t, i) => `<div class="grid3" style="align-items:end">
+        <div class="field" style="margin:0"><label>od pkt</label><input class="input" type="number" min="0" data-tier="${i}" data-k="min" value="${t.min}"></div>
+        <div class="field" style="margin:0"><label>kwota zł</label><input class="input" type="number" min="0" step="0.5" data-tier="${i}" data-k="amount" value="${t.amount}"></div>
+        <button class="btn ghost danger sm" data-act="delTier" data-i="${i}" style="height:48px">Usuń</button></div>`).join('')}</div>
+      <div style="height:10px"></div><button class="btn ghost sm" data-act="addTier">➕ Dodaj próg</button>`}
+  </section>
+  <section class="card">
+    <h3>Ten tydzień (${fmtDate(mon)}–${fmtDate(addDays(mon, 6))})</h3>
+    <div class="list" style="margin-top:10px">${S.kids.map((k) => {
+      const wp = weekPoints(k.id, mon), paid = S.payouts.find((p) => p.kid === k.id && p.week === dkey(mon));
+      return `<div class="item"><span class="avatar" style="background:${k.color}">${k.avatar}</span>
+        <div class="grow"><div class="i-title">${esc(k.name)}</div><div class="i-sub">⭐ ${wp} pkt</div></div>
+        <b>${fmtMoney(paid ? paid.amount : moneyFor(wp))}</b>
+        ${paid ? '<span class="chip ok">✅ wypłacone</span>' : `<button class="btn sm" data-act="payout" data-week="${dkey(mon)}" data-kid="${k.id}">Wypłać</button>`}</div>`;
+    }).join('')}</div>
+  </section>`;
+}
+
+function pSettings() {
+  const s = S.settings;
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  return `<section class="card">
+    <h3>🔔 Przypomnienia</h3>
+    <p class="muted small">Powiadomienia działają, gdy aplikacja jest otwarta lub zainstalowana i uruchomiona w tle. Obowiązki: 15 min przed terminem. Zajęcia: 30 min przed (gotowość) i po zakończeniu.</p>
+    <div class="switch"><span>Powiadomienia systemowe<br><span class="muted small">Status: ${{ granted: '✅ włączone', denied: '⛔ zablokowane w przeglądarce', default: 'nie włączone', unsupported: 'nieobsługiwane' }[perm]}</span></span>
+      <button class="btn sm blue" data-act="enableNotif">${perm === 'granted' ? 'Testuj' : 'Włącz'}</button></div>
+    <div class="switch"><span>Dźwięki</span><label class="toggle"><input type="checkbox" data-toggle="sound" ${s.sound ? 'checked' : ''}><span></span></label></div>
+    <div class="switch"><span>Połowa punktów po terminie<br><span class="muted small">np. telefon odłożony po 20:00</span></span><label class="toggle"><input type="checkbox" data-toggle="latePenalty" ${s.latePenalty ? 'checked' : ''}><span></span></label></div>
+    <div class="switch"><span>Gotowość na zajęcia – ile min wcześniej</span><input class="input" style="width:90px" type="number" min="10" max="240" data-set="readyWindow" value="${s.readyWindow}"></div>
+  </section>
+  <section class="card">
+    <h3>🔐 PIN rodzica</h3><div style="height:10px"></div>
+    <div class="row"><input class="input grow" id="newpin" inputmode="numeric" maxlength="4" placeholder="Nowy 4-cyfrowy PIN">
+    <button class="btn sm" data-act="setPin">Zapisz</button></div>
+  </section>
+  <section class="card">
+    <h3>💾 Dane</h3><p class="muted small">Dane są tylko na tym urządzeniu. Zrób kopię, aby przenieść je na inny telefon.</p>
+    <div class="grid2"><button class="btn sm blue" data-act="exportData">⬇️ Eksport</button>
+    <label class="btn sm purple" style="cursor:pointer">⬆️ Import<input type="file" accept="application/json" id="importFile" hidden></label></div>
+    <div style="height:10px"></div>
+    <button class="btn sm ghost danger block" data-act="resetAll">🗑️ Wyczyść wszystko</button>
+  </section>`;
+}
+
+/* ---------- onboarding ---------- */
+let obAvatar = AVATARS[0], obColor = COLORS[0];
+function viewOnboarding() {
+  return `<div class="onboard">
+    ${mascot('party', 130)}
+    <h1>Ogarniam!</h1>
+    <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>Ogi</b> 🌱 Pomogę Ci pamiętać o lekcjach, zajęciach i obowiązkach. Za każdą odhaczoną rzecz dostajesz punkty, a punkty = kieszonkowe! 💰</p>
+    <form class="card" data-form="onboard">
+      <div class="field"><label>Jak masz na imię?</label><input class="input" name="name" required maxlength="20" placeholder="np. Zosia" autocomplete="off"></div>
+      <div class="field"><span class="lbl">Wybierz swojego zwierzaka</span>
+        <div class="emoji-pick">${AVATARS.map((a) => `<button type="button" class="${a === obAvatar ? 'sel' : ''}" data-act="obAvatar" data-v="${a}">${a}</button>`).join('')}</div></div>
+      <div class="field"><span class="lbl">Ulubiony kolor</span>
+        <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === obColor ? 'sel' : ''}" style="background:${c}" data-act="obColor" data-v="${c}"></button>`).join('')}</div></div>
+      <button class="btn block" type="submit">Zaczynamy! 🚀</button>
+      <p class="muted small" style="text-align:center;margin:12px 0 0">Rodzic może później dodać rodzeństwo i zmienić plan (PIN: 1234).</p>
+    </form>
+  </div>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const app = $('#app');
+  if (!S.kids.length) { app.innerHTML = viewOnboarding(); return; }
+  if (!kidById(S.currentKid)) S.currentKid = S.kids[0].id;
+  const views = { today: viewToday, week: viewWeek, money: viewMoney, parent: viewParent };
+  app.innerHTML = topbar() + `<main class="view">${views[ui.tab]()}</main>` + bottomNav();
+}
+
+/* ---------- sheet ---------- */
+function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet-wrap').hidden = false; }
+function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; }
+
+function dayChips(sel) {
+  return `<div class="chips">${WEEK_ORDER.map((d) => `<label class="chk"><input type="checkbox" name="days" value="${d}" ${sel.includes(d) ? 'checked' : ''}><span>${DAY_SHORT[d]}</span></label>`).join('')}</div>`;
+}
+function kidChips(sel) {
+  if (S.kids.length < 2) return '';
+  return `<div class="field"><span class="lbl">Dla kogo (brak zaznaczenia = wszyscy)</span><div class="chips">${S.kids.map((k) =>
+    `<label class="chk"><input type="checkbox" name="kids" value="${k.id}" ${sel && sel.includes(k.id) ? 'checked' : ''}><span>${k.avatar} ${esc(k.name)}</span></label>`).join('')}</div></div>`;
+}
+function emojiRow(list, cur, name) {
+  return `<input type="hidden" name="${name}" value="${esc(cur)}"><div class="emoji-pick">${list.map((e) =>
+    `<button type="button" class="${e === cur ? 'sel' : ''}" data-act="pickEmoji" data-name="${name}" data-v="${e}">${e}</button>`).join('')}</div>`;
+}
+
+function editTaskSheet(id) {
+  const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '📚', points: 10, days: [...WD], time: '', group: 'daily', kids: null };
+  openSheet(`<h2>${t.id ? 'Edytuj obowiązek' : 'Nowy obowiązek'}</h2>
+  <form data-form="task" data-id="${t.id}">
+    <div class="field"><label>Nazwa</label><input class="input" name="title" required maxlength="40" value="${esc(t.title)}" placeholder="np. Podlej kwiatki"></div>
+    <div class="field"><span class="lbl">Ikona</span>${emojiRow(TASK_ICONS.includes(t.icon) ? TASK_ICONS : [t.icon, ...TASK_ICONS], t.icon, 'icon')}</div>
+    <div class="grid2">
+      <div class="field"><label>Punkty</label><input class="input" type="number" name="points" min="1" max="200" value="${t.points}"></div>
+      <div class="field"><label>Termin (do godz.)</label><input class="input" type="time" name="time" value="${t.time || ''}"></div>
+    </div>
+    <div class="field"><span class="lbl">Rodzaj</span><div class="chips">
+      <label class="chk"><input type="radio" name="group" value="daily" ${t.group === 'daily' ? 'checked' : ''}><span>✅ Codzienny (liczy się do serii)</span></label>
+      <label class="chk"><input type="radio" name="group" value="home" ${t.group !== 'daily' ? 'checked' : ''}><span>🏠 Domowy</span></label></div></div>
+    <div class="field"><span class="lbl">Dni tygodnia</span>${dayChips(t.days)}</div>
+    ${kidChips(t.kids)}
+    <div class="actions">${t.id ? '<button type="button" class="btn ghost danger" data-act="delTask" data-id="' + t.id + '">Usuń</button>' : ''}
+    <button class="btn" type="submit">Zapisz</button></div>
+  </form>`);
+}
+
+function editActSheet(id) {
+  const a = S.activities.find((x) => x.id === id) || { id: '', name: '', icon: '⚽', color: COLORS[0], days: [2], time: '16:00', duration: 60, readyPts: 5, donePts: 10, kids: null };
+  openSheet(`<h2>${a.id ? 'Edytuj zajęcia' : 'Nowe zajęcia'}</h2>
+  <form data-form="act" data-id="${a.id}">
+    <div class="field"><label>Nazwa</label><input class="input" name="name" required maxlength="30" value="${esc(a.name)}" placeholder="np. Szachy"></div>
+    <div class="field"><span class="lbl">Ikona</span>${emojiRow(ACT_ICONS.includes(a.icon) ? ACT_ICONS : [a.icon, ...ACT_ICONS], a.icon, 'icon')}</div>
+    <div class="field"><span class="lbl">Kolor</span><input type="hidden" name="color" value="${a.color}">
+      <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === a.color ? 'sel' : ''}" style="background:${c}" data-act="pickColor" data-v="${c}"></button>`).join('')}</div></div>
+    <div class="grid2">
+      <div class="field"><label>Godzina</label><input class="input" type="time" name="time" required value="${a.time}"></div>
+      <div class="field"><label>Czas trwania (min)</label><input class="input" type="number" name="duration" min="10" max="300" value="${a.duration}"></div>
+      <div class="field"><label>⭐ za gotowość</label><input class="input" type="number" name="readyPts" min="0" max="100" value="${a.readyPts}"></div>
+      <div class="field"><label>⭐ za zajęcia</label><input class="input" type="number" name="donePts" min="0" max="200" value="${a.donePts}"></div>
+    </div>
+    <div class="field"><span class="lbl">Dni tygodnia</span>${dayChips(a.days)}</div>
+    ${kidChips(a.kids)}
+    <div class="actions">${a.id ? '<button type="button" class="btn ghost danger" data-act="delAct" data-id="' + a.id + '">Usuń</button>' : ''}
+    <button class="btn" type="submit">Zapisz</button></div>
+  </form>`);
+}
+
+function editKidSheet(id) {
+  const k = kidById(id) || { id: '', name: '', avatar: AVATARS[S.kids.length % AVATARS.length], color: COLORS[S.kids.length % COLORS.length] };
+  openSheet(`<h2>${k.id ? 'Edytuj dziecko' : 'Dodaj dziecko'}</h2>
+  <form data-form="kid" data-id="${k.id}">
+    <div class="field"><label>Imię</label><input class="input" name="name" required maxlength="20" value="${esc(k.name)}"></div>
+    <div class="field"><span class="lbl">Zwierzak</span>${emojiRow(AVATARS, k.avatar, 'avatar')}</div>
+    <div class="field"><span class="lbl">Kolor</span><input type="hidden" name="color" value="${k.color}">
+      <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === k.color ? 'sel' : ''}" style="background:${c}" data-act="pickColor" data-v="${c}"></button>`).join('')}</div></div>
+    <div class="actions">${k.id && S.kids.length > 1 ? '<button type="button" class="btn ghost danger" data-act="delKid" data-id="' + k.id + '">Usuń</button>' : ''}
+    <button class="btn" type="submit">Zapisz</button></div>
+  </form>`);
+}
+
+function bonusSheet(kidId) {
+  const k = kidById(kidId);
+  openSheet(`<h2>🎁 Bonus dla: ${k.avatar} ${esc(k.name)}</h2>
+  <form data-form="bonus" data-id="${k.id}">
+    <div class="field"><span class="lbl">Szybki wybór</span><div class="chips">${[5, 10, 20, 50, -5, -10].map((p) =>
+      `<button type="button" class="btn sm ${p > 0 ? '' : 'red'}" data-act="bonusQuick" data-v="${p}">${p > 0 ? '+' : ''}${p}</button>`).join('')}</div></div>
+    <div class="grid2">
+      <div class="field"><label>Punkty (+/-)</label><input class="input" type="number" name="pts" required value="10"></div>
+      <div class="field"><label>Za co?</label><input class="input" name="note" maxlength="40" placeholder="np. pomoc przy zakupach"></div>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Dodaj</button></div>
+  </form>`);
+}
+
+function switchKidSheet() {
+  openSheet(`<h2>Kto teraz ogarnia?</h2><div class="list">${S.kids.map((k) =>
+    `<button class="item" data-act="selKid" data-id="${k.id}" style="text-align:left;${k.id === S.currentKid ? 'border-color:var(--blue);background:var(--blue-l)' : ''}">
+      <span class="avatar" style="background:${k.color}">${k.avatar}</span><div class="grow"><div class="i-title">${esc(k.name)}</div>
+      <div class="i-sub">🔥 ${streak(k.id)} · ⭐ ${weekPoints(k.id, mondayOf(new Date()))} pkt w tym tyg.</div></div></button>`).join('')}</div>
+    <div style="height:12px"></div><button class="btn ghost block" data-act="addKidFromSwitch">➕ Dodaj dziecko (rodzic)</button>`);
+}
+
+/* ---------- actions ---------- */
+function award(el, pts) {
+  const r = el.getBoundingClientRect();
+  confettiBurst(r.left + r.width - 30, r.top + r.height / 2, 26);
+  floatPts(r.left + r.width - 60, r.top, `+${pts}`);
+  ding();
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+
+function toggleTask(id, el) {
+  const kid = curKid(), dk = dkey(new Date()), t = S.tasks.find((x) => x.id === id);
+  if (!t) return;
+  const rec = ensureRec(kid.id, dk);
+  if (rec[id]) { delete rec[id]; save(); render(); return; }
+  const late = S.settings.latePenalty && t.time && nowMin() > toMin(t.time);
+  const pts = late ? Math.ceil(t.points / 2) : t.points;
+  rec[id] = { t: Date.now(), pts, late: !!late };
+  save();
+  award(el, pts);
+  render();
+  const row = document.querySelector(`.task[data-id="${id}"]`);
+  if (row) row.classList.add('pop');
+  bumpStats();
+  cheer(kid.id);
+}
+
+/* Etapy zachęty w ciągu dnia – każdy pokazuje się najwyżej raz dziennie.
+   Gdy jedno odhaczenie przeskakuje kilka etapów, pokazujemy tylko najważniejszy. */
+const CHEERS = [
+  { id: 'full', when: (p) => p.left === 0 },
+  { id: 'daily', when: (p) => p.dailyDone, title: 'Codzienne ogarnięte! 🔥', body: (p) => `Seria rośnie! Do pełnego ogarnięcia dnia zostało jeszcze: ${p.left}. Dasz radę!` },
+  { id: 'almost', when: (p) => p.total >= 5 && p.left <= 2, title: 'Już prawie! ⭐', body: (p) => `${p.left === 1 ? 'Została tylko 1 rzecz' : 'Zostały tylko 2 rzeczy'} do pełnego ogarnięcia dnia!` },
+  { id: 'half', when: (p) => p.done * 2 >= p.total, title: 'Połowa za Tobą! 💪', body: (p) => `Świetnie idzie! Jeszcze ${p.left} do końca.` },
+  { id: 'quarter', when: (p) => p.total >= 8 && p.done * 4 >= p.total, title: 'Rozkręcasz się! 🚀', body: (p) => `Masz już ${p.done} z ${p.total}. Lecimy dalej!` },
+  { id: 'first', when: (p) => p.done >= 1, title: 'Dobry start! 🌱', body: () => 'Pierwsze zadanie dnia odhaczone. Tak trzymaj!' },
+];
+function cheer(kidId) {
+  const dk = dkey(new Date()), p = dayProgress(kidId);
+  if (!p.total) return;
+  S.cheers ??= {};
+  for (const k of Object.keys(S.cheers)) if (k !== dk) delete S.cheers[k];
+  const seen = ((S.cheers[dk] ??= {})[kidId] ??= []);
+  const reached = CHEERS.filter((c) => c.when(p));
+  const fresh = reached.filter((c) => !seen.includes(c.id));
+  if (!fresh.length) return;
+  reached.forEach((c) => { if (!seen.includes(c.id)) seen.push(c.id); });
+  save();
+  const c = fresh[0];
+  if (c.id === 'full') return setTimeout(celebrateDay, 500);
+  setTimeout(() => {
+    toast(c.title, c.body(p), '#58CC02', 'party');
+    confettiBurst(innerWidth / 2, 90, 45);
+  }, 350);
+}
+
+function actMark(id, kind, el) {
+  const kid = curKid(), dk = dkey(new Date()), a = S.activities.find((x) => x.id === id);
+  if (!a) return;
+  const key = `a:${id}:${kind}`, rec = ensureRec(kid.id, dk);
+  if (rec[key]) { delete rec[key]; save(); render(); return; }
+  const pts = kind === 'r' ? a.readyPts : a.donePts;
+  rec[key] = { t: Date.now(), pts };
+  save();
+  award(el, pts);
+  render();
+  bumpStats();
+  if (kind === 'd') toast(`${a.icon} Super, ${curKid().name}!`, `Zajęcia ${a.name} zaliczone. +${pts} pkt`, a.color);
+  cheer(kid.id);
+}
+
+function bumpStats() {
+  for (const id of ['st-star', 'st-coin', 'st-fire']) {
+    const e = document.getElementById(id);
+    if (e) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
+  }
+}
+
+function celebrateDay() {
+  const k = curKid();
+  confettiBurst(innerWidth / 2, innerHeight / 3, 140);
+  ding(true, true);
+  openSheet(`<div class="celebrate">${mascot('party', 120)}
+    <h2>Dzień ogarnięty! 🎉</h2>
+    <p class="muted">Wszystko zrobione: obowiązki codzienne, domowe i zajęcia. Jesteś mistrzem, ${esc(k.name)}! 🏆</p>
+    <p class="chip pts" style="font-size:15px;padding:6px 14px">⭐ ${dayPoints(k.id, dkey(new Date()))} pkt dzisiaj</p>
+    <div class="streak-big">🔥 ${streak(k.id)}</div>
+    <p class="muted">${plural(streak(k.id), 'dzień', 'dni', 'dni')} z rzędu</p>
+    <button class="btn block" data-act="closeSheet">Dalej!</button></div>`);
+}
+
+function requirePin(then) {
+  if (ui.parent) return then();
+  ui.pin = ''; ui.pinThen = then;
+  openSheet(pinScreen('PIN rodzica', 'Ta akcja wymaga potwierdzenia rodzica'));
+}
+
+function pinPress(k) {
+  if (k === 'C') ui.pin = '';
+  else if (k === '⌫') ui.pin = ui.pin.slice(0, -1);
+  else if (ui.pin.length < 4) ui.pin += k;
+  const scope = $('#sheet-wrap').hidden ? $('#app') : $('#sheet');
+  const dots = scope.querySelectorAll('#pin-dots span');
+  dots.forEach((d, i) => d.classList.toggle('on', i < ui.pin.length));
+  if (ui.pin.length === 4) {
+    if (ui.pin === S.settings.pin) {
+      ui.parent = true; ui.pin = '';
+      const then = ui.pinThen; ui.pinThen = null;
+      if (!$('#sheet-wrap').hidden) closeSheet();
+      if (then) then(); else render();
+    } else {
+      const el = scope.querySelector('#pin-dots');
+      el.classList.add('shake');
+      if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+      setTimeout(() => { ui.pin = ''; el.classList.remove('shake'); dots.forEach((d) => d.classList.remove('on')); }, 450);
+    }
+  }
+}
+
+function doPayout(week, kidId) {
+  const kid = kidId || curKid().id;
+  requirePin(() => {
+    const pts = weekPoints(kid, fromKey(week)), amount = moneyFor(pts);
+    S.payouts = S.payouts.filter((p) => !(p.kid === kid && p.week === week));
+    S.payouts.push({ kid, week, points: pts, amount, t: Date.now() });
+    save(); render();
+    confettiBurst(innerWidth / 2, innerHeight / 3, 80);
+    toast('💸 Wypłacone!', `${kidById(kid).name}: ${fmtMoney(amount)} za ${pts} pkt`, '#58CC02');
+  });
+}
+
+const actions = {
+  tab: (el) => { ui.tab = el.dataset.id; ui.pin = ''; render(); scrollTo(0, 0); },
+  ptab: (el) => { ui.ptab = el.dataset.id; render(); },
+  toggleTask: (el) => toggleTask(el.dataset.id, el),
+  actReady: (el) => actMark(el.dataset.id, 'r', el),
+  actDone: (el) => actMark(el.dataset.id, 'd', el),
+  switchKid: () => { if (S.kids.length > 1) switchKidSheet(); else requirePin(() => { ui.tab = 'parent'; ui.ptab = 'kids'; render(); }); },
+  selKid: (el) => { S.currentKid = el.dataset.id; save(); closeSheet(); render(); },
+  addKidFromSwitch: () => { closeSheet(); requirePin(() => { ui.tab = 'parent'; ui.ptab = 'kids'; render(); editKidSheet(''); }); },
+  closeSheet: () => closeSheet(),
+  pin: (el) => pinPress(el.dataset.k),
+  lock: () => { ui.parent = false; render(); },
+  editTask: (el) => editTaskSheet(el.dataset.id),
+  editAct: (el) => editActSheet(el.dataset.id),
+  editKid: (el) => editKidSheet(el.dataset.id),
+  delTask: (el) => { if (confirm('Usunąć ten obowiązek?')) { S.tasks = S.tasks.filter((t) => t.id !== el.dataset.id); save(); closeSheet(); render(); } },
+  delAct: (el) => { if (confirm('Usunąć te zajęcia?')) { S.activities = S.activities.filter((a) => a.id !== el.dataset.id); save(); closeSheet(); render(); } },
+  delKid: (el) => { if (confirm('Usunąć dziecko wraz z jego punktami?')) { S.kids = S.kids.filter((k) => k.id !== el.dataset.id); save(); closeSheet(); render(); } },
+  viewAs: (el) => { S.currentKid = el.dataset.id; ui.tab = 'today'; save(); render(); },
+  bonus: (el) => bonusSheet(el.dataset.id),
+  bonusQuick: (el) => { $('#sheet [name=pts]').value = el.dataset.v; },
+  pickEmoji: (el) => {
+    const f = el.closest('form'); f.querySelector(`[name=${el.dataset.name}]`).value = el.dataset.v;
+    el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el));
+  },
+  pickColor: (el) => {
+    const f = el.closest('form'); f.querySelector('[name=color]').value = el.dataset.v;
+    el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el));
+  },
+  obAvatar: (el) => { obAvatar = el.dataset.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el)); },
+  obColor: (el) => { obColor = el.dataset.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el)); },
+  payout: (el) => doPayout(el.dataset.week, el.dataset.kid),
+  moneyMode: (el) => { S.settings.moneyMode = el.value; save(); render(); },
+  addTier: () => { const last = S.settings.tiers.at(-1); S.settings.tiers.push({ min: (last?.min || 0) + 150, amount: (last?.amount || 0) + 10 }); save(); render(); },
+  delTier: (el) => { S.settings.tiers.splice(+el.dataset.i, 1); save(); render(); },
+  enableNotif: async () => {
+    if (!('Notification' in window)) return toast('😕 Brak wsparcia', 'Ta przeglądarka nie obsługuje powiadomień.');
+    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    S.settings.notify = p === 'granted'; save(); render();
+    if (p === 'granted') notify('🔔 Ogarniam! działa', 'Tak będą wyglądać przypomnienia.');
+    else toast('⛔ Powiadomienia zablokowane', 'Włącz je w ustawieniach przeglądarki.');
+  },
+  setPin: () => {
+    const v = $('#newpin').value.trim();
+    if (!/^\d{4}$/.test(v)) return toast('⚠️ PIN', 'PIN musi mieć dokładnie 4 cyfry.', '#FF4B4B');
+    S.settings.pin = v; save(); render(); toast('🔐 Zapisano', 'Nowy PIN rodzica ustawiony.', '#58CC02');
+  },
+  exportData: () => {
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `ogarniam-kopia-${dkey(new Date())}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  resetAll: () => {
+    if (confirm('Na pewno usunąć wszystkie dane (dzieci, punkty, ustawienia)?')) { localStorage.removeItem(KEY); S = defaultState(); ui.parent = false; ui.tab = 'today'; render(); }
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  if (el.tagName === 'INPUT') return; // obsługiwane w 'change'
+  if (el.disabled) return;
+  const fn = actions[el.dataset.act];
+  if (fn) { e.preventDefault(); fn(el, e); }
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.act && actions[el.dataset.act]) return actions[el.dataset.act](el);
+  if (el.dataset.toggle) { S.settings[el.dataset.toggle] = el.checked; save(); return; }
+  if (el.dataset.set) {
+    const v = parseFloat(el.value);
+    if (!isNaN(v) && v >= 0) { S.settings[el.dataset.set] = v; save(); render(); }
+    return;
+  }
+  if (el.dataset.tier !== undefined) {
+    const v = parseFloat(el.value);
+    if (!isNaN(v) && v >= 0) { S.settings.tiers[+el.dataset.tier][el.dataset.k] = v; save(); render(); }
+    return;
+  }
+  if (el.id === 'importFile' && el.files[0]) {
+    el.files[0].text().then((txt) => {
+      try {
+        const d = JSON.parse(txt);
+        if (d.version !== 1 || !Array.isArray(d.kids)) throw new Error();
+        S = { ...defaultState(), ...d, settings: { ...defaultState().settings, ...d.settings } };
+        save(); render(); toast('✅ Zaimportowano', 'Dane zostały wczytane.', '#58CC02');
+      } catch { toast('⚠️ Błąd', 'To nie jest poprawny plik kopii Ogarniam!', '#FF4B4B'); }
+    });
+  }
+});
+
+document.addEventListener('submit', (e) => {
+  const f = e.target, kind = f.dataset.form;
+  if (!kind) return;
+  e.preventDefault();
+  const fd = new FormData(f);
+  const days = fd.getAll('days').map(Number);
+  const kids = fd.getAll('kids');
+  if (kind === 'onboard') {
+    const id = uid();
+    S.kids.push({ id, name: fd.get('name').trim(), avatar: obAvatar, color: obColor, created: dkey(new Date()) });
+    S.currentKid = id; save(); render();
+    confettiBurst(innerWidth / 2, innerHeight / 3, 120); ding();
+    setTimeout(() => toast('🌱 Witaj w Ogarniam!', 'Odhaczaj zadania i zbieraj punkty!', '#58CC02'), 400);
+    return;
+  }
+  if ((kind === 'task' || kind === 'act') && !days.length) return toast('⚠️ Wybierz dni', 'Zaznacz przynajmniej jeden dzień tygodnia.', '#FF4B4B');
+  if (kind === 'task') {
+    const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), days, kids: kids.length ? kids : null };
+    const ex = S.tasks.find((t) => t.id === f.dataset.id);
+    if (ex) Object.assign(ex, data); else S.tasks.push({ id: uid(), ...data });
+  } else if (kind === 'act') {
+    const data = { name: fd.get('name').trim(), icon: fd.get('icon'), color: fd.get('color'), time: fd.get('time'), duration: Math.max(10, +fd.get('duration') || 60), readyPts: Math.max(0, +fd.get('readyPts') || 0), donePts: Math.max(0, +fd.get('donePts') || 0), days, kids: kids.length ? kids : null };
+    const ex = S.activities.find((a) => a.id === f.dataset.id);
+    if (ex) Object.assign(ex, data); else S.activities.push({ id: uid(), ...data });
+  } else if (kind === 'kid') {
+    const data = { name: fd.get('name').trim(), avatar: fd.get('avatar'), color: fd.get('color') };
+    const ex = kidById(f.dataset.id);
+    if (ex) Object.assign(ex, data); else S.kids.push({ id: uid(), created: dkey(new Date()), ...data });
+  } else if (kind === 'bonus') {
+    const pts = parseInt(fd.get('pts'), 10);
+    if (!pts) return;
+    S.adjust.push({ id: uid(), kid: f.dataset.id, date: dkey(new Date()), pts, note: fd.get('note').trim() });
+    toast(pts > 0 ? '🎁 Bonus dodany' : '⚠️ Korekta', `${kidById(f.dataset.id).name}: ${pts > 0 ? '+' : ''}${pts} pkt`, pts > 0 ? '#58CC02' : '#FF4B4B');
+  }
+  save(); closeSheet(); render();
+});
+
+/* ---------- reminders ---------- */
+function reminderEvents(kidId) {
+  const now = new Date(), r = recOf(kidId, dkey(now)), ev = [];
+  for (const t of tasksFor(kidId, now)) {
+    if (!t.time || r[t.id]) continue;
+    const T = toMin(t.time);
+    const body = t.id === 'phone' ? `Za 15 minut odkładamy telefon (do ${t.time}). +${t.points} pkt!` : t.id === 'bath' ? `Czas na kąpiel i piżamę – do ${t.time}. +${t.points} pkt!` : `Zostało 15 minut (do ${t.time}). +${t.points} pkt!`;
+    ev.push({ key: `t:${t.id}`, at: T - 15, title: `${t.icon} ${t.title}`, body });
+  }
+  for (const a of actsFor(kidId, now)) {
+    const T = toMin(a.time);
+    if (!r[`a:${a.id}:r`]) ev.push({ key: `a:${a.id}:r`, at: T - 30, title: `${a.icon} Za 30 min: ${a.name}!`, body: 'Spakuj torbę i oznacz gotowość 🎒', color: a.color });
+    if (!r[`a:${a.id}:d`]) ev.push({ key: `a:${a.id}:d`, at: T + a.duration, title: `${a.icon} Jak było na: ${a.name}?`, body: 'Odhacz zajęcia i zgarnij punkty ✅', color: a.color });
+  }
+  return ev;
+}
+
+function checkReminders() {
+  const dk = dkey(new Date()), m = nowMin();
+  for (const k of Object.keys(S.fired)) if (k !== dk) delete S.fired[k];
+  const fired = (S.fired[dk] ??= {});
+  let changed = false;
+  for (const kid of S.kids) {
+    for (const ev of reminderEvents(kid.id)) {
+      const fk = `${kid.id}|${ev.key}`;
+      if (fired[fk] || m < ev.at || m > ev.at + 10) continue;
+      fired[fk] = true; changed = true;
+      const who = S.kids.length > 1 ? `${kid.avatar} ${kid.name}: ` : '';
+      toast(who + ev.title, ev.body, ev.color);
+      notify(who + ev.title, ev.body, fk);
+    }
+  }
+  if (changed) { save(); ding(false); }
+}
+
+async function notify(title, body, tag) {
+  if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const opts = { body, tag, icon: 'icon.svg', badge: 'icon.svg', vibrate: [100, 50, 100] };
+    if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+  } catch { /* ignoruj */ }
+}
+
+function toast(title, body, color = '#FF9600', mood = 'happy') {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.style.borderLeftColor = color;
+  el.innerHTML = `${mascot(mood, 44)}<div class="grow"><div class="tt">${esc(title)}</div><div class="tb">${esc(body)}</div></div>`;
+  const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  el.addEventListener('click', kill);
+  $('#toasts').appendChild(el);
+  setTimeout(kill, 6000);
+}
+
+/* ---------- FX: sound, confetti, float ---------- */
+let actx;
+function ding(up = true, fanfare = false) {
+  if (!S.settings.sound) return;
+  try {
+    actx ??= new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime;
+    const notes = fanfare ? [523, 659, 784, 1047, 1319] : up ? [880, 1320] : [660, 880, 660];
+    notes.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * (fanfare ? 0.11 : 0.08);
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(actx.destination);
+      o.start(t); o.stop(t + 0.3);
+    });
+  } catch { /* brak audio */ }
+}
+
+const cv = $('#confetti'), cx = cv.getContext('2d');
+let parts = [], rafOn = false;
+function sizeCanvas() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); }
+addEventListener('resize', sizeCanvas); sizeCanvas();
+function confettiBurst(x, y, n = 30) {
+  const cols = ['#58CC02', '#1CB0F6', '#FF9600', '#FF4B4B', '#CE82FF', '#FFC800', '#FF86D0'];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * (n > 60 ? 9 : 6);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, r: 4 + Math.random() * 5, c: cols[i % cols.length], rot: Math.random() * 6, vr: (Math.random() - .5) * .4, life: 70 + Math.random() * 40 });
+  }
+  if (!rafOn) { rafOn = true; requestAnimationFrame(tickConfetti); }
+}
+function tickConfetti() {
+  cx.clearRect(0, 0, innerWidth, innerHeight);
+  parts = parts.filter((p) => p.life > 0 && p.y < innerHeight + 20);
+  for (const p of parts) {
+    p.vy += 0.25; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life--;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.globalAlpha = Math.min(1, p.life / 30);
+    cx.fillStyle = p.c; cx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); cx.restore();
+  }
+  if (parts.length) requestAnimationFrame(tickConfetti); else { rafOn = false; cx.clearRect(0, 0, innerWidth, innerHeight); }
+}
+function floatPts(x, y, txt) {
+  const el = document.createElement('div');
+  el.className = 'float-pts'; el.textContent = `${txt} ⭐`;
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+/* ---------- boot ---------- */
+{ const h = location.hash.slice(1); if (['today', 'week', 'money', 'parent'].includes(h)) ui.tab = h; }
+render();
+checkReminders();
+setInterval(() => {
+  checkReminders();
+  const dk = dkey(new Date());
+  const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if ($('#sheet-wrap').hidden && !typing && (ui.tab !== 'parent' || dk !== ui.lastDate)) render();
+  ui.lastDate = dk;
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); if ($('#sheet-wrap').hidden) render(); } });
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
