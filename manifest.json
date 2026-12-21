@@ -1,6 +1,6 @@
 {
-  "name": "Ogarniam! – obowiązki i zajęcia",
-  "short_name": "Ogarniam!",
+  "name": "OGI – ogarniam obowiązki i zajęcia",
+  "short_name": "OGI",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#F7F9FC",

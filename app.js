@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
-   Ogarniam! – obowiązki domowe i zajęcia dodatkowe dla dzieci i rodziców
+   OGI – obowiązki domowe i zajęcia dodatkowe dla dzieci i rodziców
    Wszystkie dane zapisywane są lokalnie w przeglądarce (localStorage).
    ===================================================================== */
 
@@ -582,8 +582,8 @@ let obAvatar = AVATARS[0], obColor = COLORS[0];
 function viewOnboarding() {
   return `<div class="onboard">
     ${mascot('party', 130)}
-    <h1>Ogarniam!</h1>
-    <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>Ogi</b> 🌱 Pomogę Ci pamiętać o lekcjach, zajęciach i obowiązkach. Za każdą odhaczoną rzecz dostajesz punkty, a punkty = kieszonkowe! 💰</p>
+    <h1>OGI</h1>
+    <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>OGI</b> 🌱 Pomogę Ci ogarnąć dzień i pamiętać o lekcjach, zajęciach i obowiązkach. Za każdą odhaczoną rzecz dostajesz punkty, a punkty = kieszonkowe! 💰</p>
     <form class="card" data-form="onboard">
       <div class="field"><label>Jak masz na imię?</label><input class="input" name="name" required maxlength="20" placeholder="np. Zosia" autocomplete="off"></div>
       <div class="field"><span class="lbl">Wybierz swojego zwierzaka</span>
@@ -867,7 +867,7 @@ const actions = {
     if (!('Notification' in window)) return toast('😕 Brak wsparcia', 'Ta przeglądarka nie obsługuje powiadomień.');
     const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     S.settings.notify = p === 'granted'; save(); render();
-    if (p === 'granted') notify('🔔 Ogarniam! działa', 'Tak będą wyglądać przypomnienia.');
+    if (p === 'granted') notify('🔔 OGI działa', 'Tak będą wyglądać przypomnienia.');
     else toast('⛔ Powiadomienia zablokowane', 'Włącz je w ustawieniach przeglądarki.');
   },
   setPin: () => {
@@ -878,7 +878,7 @@ const actions = {
   exportData: () => {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `ogarniam-kopia-${dkey(new Date())}.json`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `ogi-kopia-${dkey(new Date())}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
   resetAll: () => {
@@ -916,7 +916,7 @@ document.addEventListener('change', (e) => {
         if (d.version !== 1 || !Array.isArray(d.kids)) throw new Error();
         S = { ...defaultState(), ...d, settings: { ...defaultState().settings, ...d.settings } };
         save(); render(); toast('✅ Zaimportowano', 'Dane zostały wczytane.', '#58CC02');
-      } catch { toast('⚠️ Błąd', 'To nie jest poprawny plik kopii Ogarniam!', '#FF4B4B'); }
+      } catch { toast('⚠️ Błąd', 'To nie jest poprawny plik kopii OGI', '#FF4B4B'); }
     });
   }
 });
@@ -933,7 +933,7 @@ document.addEventListener('submit', (e) => {
     S.kids.push({ id, name: fd.get('name').trim(), avatar: obAvatar, color: obColor, created: dkey(new Date()) });
     S.currentKid = id; save(); render();
     confettiBurst(innerWidth / 2, innerHeight / 3, 120); ding();
-    setTimeout(() => toast('🌱 Witaj w Ogarniam!', 'Odhaczaj zadania i zbieraj punkty!', '#58CC02'), 400);
+    setTimeout(() => toast('🌱 Witaj w OGI!', 'Odhaczaj zadania i zbieraj punkty!', '#58CC02'), 400);
     return;
   }
   if ((kind === 'task' || kind === 'act') && !days.length) return toast('⚠️ Wybierz dni', 'Zaznacz przynajmniej jeden dzień tygodnia.', '#FF4B4B');
