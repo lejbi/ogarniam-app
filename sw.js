@@ -1,5 +1,5 @@
-// Prosty service worker: network-first z cache jako zapas (działa offline).
-const CACHE = 'ogarniam-b6c697d';
+// Service worker OGI: network-first z cache jako zapas (offline) + powiadomienia push z serwera.
+const CACHE = 'ogarniam-fd6b9da';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +15,8 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
@@ -27,12 +28,29 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'OGI', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'OGI', {
+    body: d.body || '',
+    tag: d.tag,
+    renotify: !!d.tag,
+    icon: 'icon.svg',
+    badge: 'icon.svg',
+    vibrate: [100, 50, 100],
+    data: { url: d.url || '/' },
+  }));
+});
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const target = new URL(e.notification.data?.url || '/', self.location.origin).href;
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) if ('focus' in c) return c.focus();
-      return self.clients.openWindow('./');
+      for (const c of list) {
+        if ('focus' in c) { if ('navigate' in c && target.includes('#')) c.navigate(target).catch(() => {}); return c.focus(); }
+      }
+      return self.clients.openWindow(target);
     })
   );
 });

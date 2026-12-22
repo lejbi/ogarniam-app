@@ -63,7 +63,7 @@ function defaultTasks() {
     { id: 'desk', title: 'Czyste biurko na wieczór', icon: '🗂️', points: 5, days: ALL, time: '20:30', group: 'daily' },
     { id: 'bath', title: 'Kąpiel i gotowość do snu', icon: '🛁', points: 10, days: ALL, time: '21:00', group: 'daily' },
     { id: 'room', title: 'Posprzątaj pokój', icon: '🧸', points: 20, days: [6], time: '13:00', group: 'home' },
-  ].map((t) => ({ ...t, days: [...t.days], kids: null }));
+  ].map((t) => ({ ...t, days: [...t.days], kids: null, approve: ['room', 'vacuum'].includes(t.id) }));
 }
 function defaultActivities() {
   return [
@@ -93,6 +93,7 @@ function defaultState() {
     adjust: [],  // { id, kid, date, pts, note }
     payouts: [], // { kid, week, points, amount, t }
     fired: {},   // fired[YYYY-MM-DD] = { "kid|key": true }
+    sync: null,  // połączenie z rodziną (tylko na tym urządzeniu)
   };
 }
 
@@ -110,7 +111,11 @@ function load() {
   } catch (e) { /* uszkodzone dane – start od nowa */ }
   return defaultState();
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+function save() {
+  if (S.sync?.token) stampDirty();
+  localStorage.setItem(KEY, JSON.stringify(S));
+  if (S.sync?.token) scheduleSync();
+}
 
 const kidById = (id) => S.kids.find((k) => k.id === id);
 const curKid = () => kidById(S.currentKid) || S.kids[0];
@@ -122,15 +127,17 @@ const recOf = (kidId, dk) => S.log[dk]?.[kidId] || {};
 const ensureRec = (kidId, dk) => ((S.log[dk] ??= {})[kidId] ??= {});
 
 /* ---------- points & money ---------- */
+// Zadanie czekające na zatwierdzenie rodzica nie daje jeszcze punktów.
+const ptsOf = (v) => (v?.status === 'pending' ? 0 : v?.pts || 0);
 function dayPoints(kidId, dk) {
   let p = 0;
-  for (const v of Object.values(recOf(kidId, dk))) p += v.pts || 0;
+  for (const v of Object.values(recOf(kidId, dk))) p += ptsOf(v);
   for (const a of S.adjust) if (a.kid === kidId && a.date === dk) p += a.pts;
   return p;
 }
 function totalPoints(kidId) {
   let p = 0;
-  for (const dk of Object.keys(S.log)) for (const v of Object.values(S.log[dk][kidId] || {})) p += v.pts || 0;
+  for (const dk of Object.keys(S.log)) for (const v of Object.values(S.log[dk][kidId] || {})) p += ptsOf(v);
   for (const a of S.adjust) if (a.kid === kidId) p += a.pts;
   return Math.max(0, p);
 }
@@ -234,8 +241,9 @@ function topbar() {
 
 function bottomNav() {
   const items = [['today', '🏠', 'Dziś'], ['week', '📅', 'Tydzień'], ['money', '💰', 'Kieszonkowe'], ['parent', ui.parent ? '🔓' : '🔒', 'Rodzic']];
+  const waiting = S.sync?.role === 'kid' ? 0 : pendingList().length;
   return `<nav class="bottomnav"><div class="inner">${items.map(([id, ico, label]) =>
-    `<button class="nav-btn ${ui.tab === id ? 'active' : ''}" data-act="tab" data-id="${id}"><span class="ico">${ico}</span>${label}</button>`).join('')}</div></nav>`;
+    `<button class="nav-btn ${ui.tab === id ? 'active' : ''}" data-act="tab" data-id="${id}"><span class="ico">${ico}${id === 'parent' && waiting ? `<b class="badge">${waiting}</b>` : ''}</span>${label}</button>`).join('')}</div></nav>`;
 }
 
 function greeting() {
@@ -321,19 +329,21 @@ function taskRow(t, r, m) {
   const rec = r[t.id];
   const T = toMin(t.time);
   let chip = '';
-  if (rec) chip = rec.late ? `<span class="chip late">spóźnione · +${rec.pts}</span>` : `<span class="chip ok">+${rec.pts} pkt</span>`;
+  const pending = rec?.status === 'pending';
+  if (pending) chip = `<span class="chip soon">⏳ czeka na rodzica · ${rec.pts} pkt</span>`;
+  else if (rec) chip = rec.late ? `<span class="chip late">spóźnione · +${rec.pts}</span>` : `<span class="chip ok">+${rec.pts} pkt</span>`;
   else if (T != null) {
     if (m > T) chip = `<span class="chip late">⏰ po ${t.time}${S.settings.latePenalty ? ' · ½ pkt' : ''}</span>`;
     else if (T - m <= 30) chip = `<span class="chip soon">⏳ za ${T - m} min</span>`;
     else chip = `<span class="chip time">do ${t.time}</span>`;
   }
-  return `<div class="task ${t.group !== 'daily' ? 'home' : ''} ${rec ? 'done' : ''}" data-act="toggleTask" data-id="${t.id}" role="button" aria-pressed="${!!rec}">
+  return `<div class="task ${t.group !== 'daily' ? 'home' : ''} ${rec ? 'done' : ''} ${pending ? 'pending' : ''}" data-act="toggleTask" data-id="${t.id}" role="button" aria-pressed="${!!rec}">
     <div class="t-ico">${t.icon}</div>
     <div class="grow">
       <div class="t-title">${esc(t.title)}</div>
-      <div class="t-meta">${chip}${rec ? '' : `<span class="chip pts">⭐ ${t.points}</span>`}</div>
+      <div class="t-meta">${chip}${rec ? '' : `<span class="chip pts">⭐ ${t.points}</span>`}${!rec && t.approve ? '<span class="chip">👀 sprawdza rodzic</span>' : ''}</div>
     </div>
-    <div class="check">✓</div>
+    <div class="check">${pending ? '⏳' : '✓'}</div>
   </div>`;
 }
 
@@ -452,10 +462,11 @@ function viewMoney() {
 /* ---------- parent ---------- */
 function viewParent() {
   if (!ui.parent) return pinScreen('Strefa rodzica', 'Wpisz PIN, aby zarządzać obowiązkami i kieszonkowym');
-  const tabs = [['tasks', '✅ Obowiązki'], ['acts', '🏃 Zajęcia'], ['kids', '👧 Dzieci'], ['money', '💰 Kieszonkowe'], ['settings', '⚙️ Ustawienia']];
-  const body = { tasks: pTasks, acts: pActs, kids: pKids, money: pMoney, settings: pSettings }[ui.ptab]();
+  const tabs = [['tasks', '✅ Obowiązki'], ['acts', '🏃 Zajęcia'], ['kids', '👧 Dzieci'], ['family', '📱 Rodzina'], ['money', '💰 Kieszonkowe'], ['settings', '⚙️ Ustawienia']];
+  const body = { tasks: pTasks, acts: pActs, kids: pKids, family: pFamily, money: pMoney, settings: pSettings }[ui.ptab]();
   return `<div class="row"><h2 class="section-title grow" style="margin:0">👨‍👩‍👧 Panel rodzica</h2>
     <button class="btn ghost sm" data-act="lock">🔒 Zablokuj</button></div>
+  ${pendingCard()}
   <div class="tabs">${tabs.map(([id, l]) => `<button class="tab ${ui.ptab === id ? 'active' : ''}" data-act="ptab" data-id="${id}">${l}</button>`).join('')}</div>
   ${body}`;
 }
@@ -592,6 +603,7 @@ function viewOnboarding() {
         <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === obColor ? 'sel' : ''}" style="background:${c}" data-act="obColor" data-v="${c}"></button>`).join('')}</div></div>
       <button class="btn block" type="submit">Zaczynamy! 🚀</button>
       <p class="muted small" style="text-align:center;margin:12px 0 0">Rodzic może później dodać rodzeństwo i zmienić plan (PIN: 1234).</p>
+      ${SYNC_AVAILABLE ? '<button type="button" class="btn ghost block" style="margin-top:12px" data-act="famJoin">📲 Mam kod rodziny</button>' : ''}
     </form>
   </div>`;
 }
@@ -607,7 +619,7 @@ function render() {
 
 /* ---------- sheet ---------- */
 function openSheet(html) { $('#sheet').innerHTML = html; $('#sheet-wrap').hidden = false; }
-function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; }
+function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; if (ui.needRender) { ui.needRender = false; render(); } }
 
 function dayChips(sel) {
   return `<div class="chips">${WEEK_ORDER.map((d) => `<label class="chk"><input type="checkbox" name="days" value="${d}" ${sel.includes(d) ? 'checked' : ''}><span>${DAY_SHORT[d]}</span></label>`).join('')}</div>`;
@@ -636,6 +648,8 @@ function editTaskSheet(id) {
       <label class="chk"><input type="radio" name="group" value="daily" ${t.group === 'daily' ? 'checked' : ''}><span>✅ Codzienny (liczy się do serii)</span></label>
       <label class="chk"><input type="radio" name="group" value="home" ${t.group !== 'daily' ? 'checked' : ''}><span>🏠 Domowy</span></label></div></div>
     <div class="field"><span class="lbl">Dni tygodnia</span>${dayChips(t.days)}</div>
+    <div class="switch"><span>👀 Wymaga zatwierdzenia rodzica<br><span class="muted small">punkty dopiero po Twoim „OK”</span></span>
+      <label class="toggle"><input type="checkbox" name="approve" ${t.approve ? 'checked' : ''}><span></span></label></div>
     ${kidChips(t.kids)}
     <div class="actions">${t.id ? '<button type="button" class="btn ghost danger" data-act="delTask" data-id="' + t.id + '">Usuń</button>' : ''}
     <button class="btn" type="submit">Zapisz</button></div>
@@ -699,10 +713,10 @@ function switchKidSheet() {
 }
 
 /* ---------- actions ---------- */
-function award(el, pts) {
+function award(el, pts) { // pts: liczba albo napis, np. "⏳ 10"
   const r = el.getBoundingClientRect();
   confettiBurst(r.left + r.width - 30, r.top + r.height / 2, 26);
-  floatPts(r.left + r.width - 60, r.top, `+${pts}`);
+  floatPts(r.left + r.width - 60, r.top, typeof pts === 'number' ? `+${pts}` : pts);
   ding();
   if (navigator.vibrate) navigator.vibrate(30);
 }
@@ -714,14 +728,60 @@ function toggleTask(id, el) {
   if (rec[id]) { delete rec[id]; save(); render(); return; }
   const late = S.settings.latePenalty && t.time && nowMin() > toMin(t.time);
   const pts = late ? Math.ceil(t.points / 2) : t.points;
-  rec[id] = { t: Date.now(), pts, late: !!late };
+  const needsOk = t.approve && !ui.parent; // rodzic odhaczający sam nie musi zatwierdzać
+  rec[id] = { t: Date.now(), pts, late: !!late, ...(needsOk ? { status: 'pending' } : {}) };
   save();
-  award(el, pts);
+  award(el, needsOk ? `⏳ ${pts}` : pts);
   render();
   const row = document.querySelector(`.task[data-id="${id}"]`);
   if (row) row.classList.add('pop');
   bumpStats();
+  if (needsOk) toast('👀 Wysłano do sprawdzenia', `Gdy rodzic zatwierdzi „${t.title}”, dostaniesz +${pts} pkt`, '#1CB0F6');
   cheer(kid.id);
+}
+
+/* ---------- zatwierdzanie przez rodzica ---------- */
+function pendingList() {
+  const out = [];
+  for (const [dk, kids] of Object.entries(S.log)) {
+    for (const [kidId, recs] of Object.entries(kids)) {
+      for (const [key, v] of Object.entries(recs)) {
+        if (v?.status !== 'pending') continue;
+        const t = S.tasks.find((x) => x.id === key), kid = kidById(kidId);
+        if (kid) out.push({ dk, kid, key, v, t });
+      }
+    }
+  }
+  return out.sort((a, b) => b.v.t - a.v.t);
+}
+function approve(dk, kidId, key, ok) {
+  requirePin(() => {
+    const rec = S.log[dk]?.[kidId];
+    if (!rec?.[key]) return;
+    const t = S.tasks.find((x) => x.id === key), kid = kidById(kidId);
+    if (ok) {
+      rec[key] = { ...rec[key], status: 'ok', okAt: Date.now() };
+      toast('✅ Zatwierdzone', `${kid?.name}: ${t?.title || key} (+${rec[key].pts} pkt)`, '#58CC02');
+      confettiBurst(innerWidth / 2, innerHeight / 3, 40);
+    } else {
+      delete rec[key];
+      toast('🔁 Do poprawki', `${kid?.name}: ${t?.title || key} – zadanie wróciło na listę`, '#FF9600');
+    }
+    save(); render();
+  });
+}
+function pendingCard() {
+  const list = pendingList();
+  if (!list.length) return '';
+  return `<section class="card" style="border-color:#84D8FF;box-shadow:0 3px 0 #84D8FF">
+    <h3>👀 Do zatwierdzenia <span class="chip soon">${list.length}</span></h3>
+    <div class="list" style="margin-top:10px">${list.map((p) => `<div class="item">
+      <span class="avatar" style="background:${p.kid.color}">${p.kid.avatar}</span>
+      <div class="grow"><div class="i-title">${p.t ? `${p.t.icon} ${esc(p.t.title)}` : esc(p.key)}</div>
+      <div class="i-sub">${esc(p.kid.name)} · ${fmtDate(fromKey(p.dk))} ${new Date(p.v.t).toTimeString().slice(0, 5)} · ⭐ ${p.v.pts}</div></div>
+      <button class="icon-btn" data-act="approveNo" data-dk="${p.dk}" data-kid="${p.kid.id}" data-key="${esc(p.key)}" title="Do poprawki">🔁</button>
+      <button class="btn sm" data-act="approveYes" data-dk="${p.dk}" data-kid="${p.kid.id}" data-key="${esc(p.key)}">✓</button>
+    </div>`).join('')}</div></section>`;
 }
 
 /* Etapy zachęty w ciągu dnia – każdy pokazuje się najwyżej raz dziennie.
@@ -829,6 +889,36 @@ function doPayout(week, kidId) {
 }
 
 const actions = {
+  approveYes: (el) => approve(el.dataset.dk, el.dataset.kid, el.dataset.key, true),
+  approveNo: (el) => approve(el.dataset.dk, el.dataset.kid, el.dataset.key, false),
+  famCreate: () => createFamily(),
+  famJoin: () => joinSheet(),
+  roleSheet: () => roleSheet(false),
+  role: (el) => setRole(el.dataset.role, el.dataset.kid),
+  syncNow: async () => { await syncNow(); render(); if (S.sync && !S.sync.error) toast('🔄 Gotowe', 'Dane są aktualne', '#58CC02'); },
+  famShare: async () => {
+    const code = S.sync?.code, text = `Dołącz do naszej rodziny w OGI 🌱\n1. Otwórz ${location.origin}\n2. Wybierz „Mam kod rodziny”\n3. Wpisz kod: ${code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Kod rodziny OGI', text });
+      else { await navigator.clipboard.writeText(code); toast('📋 Skopiowano', `Kod ${code} jest w schowku`, '#1CB0F6'); }
+    } catch { /* anulowano */ }
+  },
+  famNewCode: async () => {
+    if (!confirm('Utworzyć nowy kod? Stary przestanie działać (połączone telefony zostają połączone).')) return;
+    try { const r = await api('/api/code', {}); S.sync.code = r.code; persist(); render(); } catch (e) { toast('⚠️ Błąd', e.message, '#FF4B4B'); }
+  },
+  famLeave: async () => {
+    if (!confirm('Odłączyć ten telefon? Dane zostaną na telefonie, ale przestaną się synchronizować.')) return;
+    try { if (S.sync?.push) await disablePush(); await api('/api/leave', {}); } catch { /* i tak odłączamy lokalnie */ }
+    S.sync = null; ui.devices = null; persist(); render();
+    toast('📱 Odłączono', 'Ten telefon działa teraz samodzielnie', '#FF9600');
+  },
+  pushOn: async () => {
+    try { await enablePush(); render(); toast('🔔 Włączone', 'Przypomnienia będą przychodzić z serwera', '#58CC02'); await api('/api/push/test', {}); }
+    catch (e) { toast('⚠️ Nie udało się', e.message, '#FF4B4B'); }
+  },
+  pushOff: async () => { await disablePush(); render(); },
+  pushTest: async () => { try { await api('/api/push/test', {}); toast('📨 Wysłano', 'Za chwilę powinno przyjść powiadomienie', '#1CB0F6'); } catch (e) { toast('⚠️ Błąd', e.message, '#FF4B4B'); } },
   tab: (el) => { ui.tab = el.dataset.id; ui.pin = ''; render(); scrollTo(0, 0); },
   ptab: (el) => { ui.ptab = el.dataset.id; render(); },
   toggleTask: (el) => toggleTask(el.dataset.id, el),
@@ -928,6 +1018,11 @@ document.addEventListener('submit', (e) => {
   const fd = new FormData(f);
   const days = fd.getAll('days').map(Number);
   const kids = fd.getAll('kids');
+  if (kind === 'join') {
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Łączenie…';
+    joinFamily(fd.get('code')).catch((err) => { btn.disabled = false; btn.textContent = 'Dołącz'; toast('⚠️ Nie udało się dołączyć', err.message, '#FF4B4B'); });
+    return;
+  }
   if (kind === 'onboard') {
     const id = uid();
     S.kids.push({ id, name: fd.get('name').trim(), avatar: obAvatar, color: obColor, created: dkey(new Date()) });
@@ -938,7 +1033,7 @@ document.addEventListener('submit', (e) => {
   }
   if ((kind === 'task' || kind === 'act') && !days.length) return toast('⚠️ Wybierz dni', 'Zaznacz przynajmniej jeden dzień tygodnia.', '#FF4B4B');
   if (kind === 'task') {
-    const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), days, kids: kids.length ? kids : null };
+    const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), approve: fd.get('approve') === 'on', days, kids: kids.length ? kids : null };
     const ex = S.tasks.find((t) => t.id === f.dataset.id);
     if (ex) Object.assign(ex, data); else S.tasks.push({ id: uid(), ...data });
   } else if (kind === 'act') {
@@ -957,6 +1052,262 @@ document.addEventListener('submit', (e) => {
   }
   save(); closeSheet(); render();
 });
+
+/* ---------- synchronizacja rodziny ----------
+   Stan aplikacji jest rozbijany na małe rekordy (klucz -> wartość). Każda zmiana dostaje
+   znacznik czasu; serwer zachowuje nowszą wersję. Działa offline – zmiany czekają w kolejce. */
+const LOCAL_SETTINGS = ['notify', 'sound'];
+const SYNC_AVAILABLE = !/github\.io$/i.test(location.hostname);
+const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let syncTimer = null, syncing = false, syncAgain = false;
+
+function flatten(st) {
+  const r = {};
+  for (const k of st.kids) r[`kid:${k.id}`] = k;
+  for (const t of st.tasks) r[`task:${t.id}`] = t;
+  for (const a of st.activities) r[`act:${a.id}`] = a;
+  const s = { ...st.settings };
+  for (const f of LOCAL_SETTINGS) delete s[f];
+  r.settings = s;
+  for (const [dk, kids] of Object.entries(st.log)) {
+    for (const [kid, recs] of Object.entries(kids)) for (const [key, v] of Object.entries(recs)) r[`log|${dk}|${kid}|${key}`] = v;
+  }
+  for (const a of st.adjust) r[`adj:${a.id}`] = a;
+  for (const p of st.payouts) r[`pay|${p.kid}|${p.week}`] = p;
+  return r;
+}
+
+function applyFlat(flat) {
+  const kids = [], tasks = [], acts = [], log = {}, adjust = [], payouts = [];
+  let settings = null;
+  for (const [k, v] of Object.entries(flat)) {
+    if (v == null) continue;
+    if (k.startsWith('kid:')) kids.push(v);
+    else if (k.startsWith('task:')) tasks.push(v);
+    else if (k.startsWith('act:')) acts.push(v);
+    else if (k === 'settings') settings = v;
+    else if (k.startsWith('log|')) { const [, dk, kid, key] = k.split('|'); ((log[dk] ??= {})[kid] ??= {})[key] = v; }
+    else if (k.startsWith('adj:')) adjust.push(v);
+    else if (k.startsWith('pay|')) payouts.push(v);
+  }
+  kids.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || String(a.name).localeCompare(String(b.name)));
+  adjust.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  Object.assign(S, { kids, tasks, activities: acts, log, adjust, payouts });
+  if (settings) S.settings = { ...S.settings, ...settings };
+}
+
+function stampDirty() {
+  const sy = S.sync;
+  if (!sy || sy.fresh) return;
+  sy.shadow ??= {}; sy.dirty ??= {};
+  const flat = flatten(S), now = Date.now();
+  for (const k of new Set([...Object.keys(flat), ...Object.keys(sy.shadow)])) {
+    const cur = JSON.stringify(flat[k] ?? null);
+    if (cur === (sy.shadow[k] ?? 'null')) { delete sy.dirty[k]; continue; }
+    if (sy.dirty[k]?.v !== cur) sy.dirty[k] = { v: cur, ts: now };
+  }
+}
+
+function scheduleSync(delay = 800) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, delay); }
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(S.sync?.token ? { Authorization: `Bearer ${S.sync.token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch { /* brak JSON */ }
+  if (!res.ok) { const e = new Error(data.error || `Serwer nie odpowiada (${res.status})`); e.status = res.status; throw e; }
+  return data;
+}
+
+function persist() { localStorage.setItem(KEY, JSON.stringify(S)); }
+
+function softRender() {
+  const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if ($('#sheet-wrap').hidden && !typing) render(); else ui.needRender = true;
+}
+
+async function syncNow() {
+  const sy = S.sync;
+  if (!sy?.token || !navigator.onLine) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  try {
+    stampDirty();
+    const sent = sy.fresh ? [] : Object.entries(sy.dirty || {}).map(([k, d]) => ({ k, v: JSON.parse(d.v), ts: d.ts }));
+    const res = await api('/api/sync', { since: sy.fresh ? 0 : sy.seq || 0, changes: sent });
+    if (S.sync !== sy) return; // telefon odłączono w trakcie
+    const rejected = new Set(res.rejected.map((r) => r.k));
+    for (const c of sent) {
+      if (sy.dirty[c.k]?.ts !== c.ts) continue; // zmieniono ponownie w trakcie – wyślemy przy następnej okazji
+      delete sy.dirty[c.k];
+      if (!rejected.has(c.k)) sy.shadow[c.k] = JSON.stringify(c.v ?? null);
+    }
+    const before = JSON.stringify(flatten(S));
+    const flat = flatten(S);
+    if (sy.fresh) for (const k of Object.keys(flat)) if (k !== 'settings') delete flat[k];
+    for (const r of [...res.changes, ...res.rejected]) {
+      sy.shadow[r.k] = JSON.stringify(r.v ?? null);
+      if (sy.dirty[r.k]) continue; // lokalna, nowsza zmiana czeka na wysłanie
+      if (r.v == null) delete flat[r.k]; else flat[r.k] = r.v;
+    }
+    applyFlat(flat);
+    sy.fresh = false;
+    sy.seq = res.seq; sy.lastOk = Date.now(); sy.error = '';
+    persist();
+    if (JSON.stringify(flatten(S)) !== before || ui.tab === 'parent') softRender();
+  } catch (e) {
+    if (S.sync !== sy) return;
+    sy.error = e.message;
+    if (e.status === 401) {
+      S.sync = null;
+      toast('📱 Telefon odłączony', 'Ten telefon nie jest już połączony z rodziną. Dane zostały na telefonie.', '#FF9600');
+      softRender();
+    }
+    persist();
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(300); }
+  }
+}
+
+function newSync(r, role, kid) {
+  return { token: r.token, deviceId: r.deviceId, code: r.code, seq: 0, shadow: {}, dirty: {}, role, kid: kid || null, push: false, lastOk: 0, error: '' };
+}
+
+async function createFamily() {
+  try {
+    const r = await api('/api/family', { role: 'parent' });
+    S.sync = newSync(r, 'parent');
+    save(); // wszystkie dane trafiają do kolejki wysyłki
+    await syncNow();
+    ui.devices = null;
+    render();
+    toast('📱 Rodzina utworzona!', `Kod rodziny: ${r.code}. Wpisz go na telefonie dziecka.`, '#58CC02');
+  } catch (e) { toast('⚠️ Nie udało się', e.message, '#FF4B4B'); }
+}
+
+async function joinFamily(code) {
+  const r = await api('/api/join', { code, role: 'shared' });
+  Object.assign(S, { kids: [], tasks: [], activities: [], log: {}, adjust: [], payouts: [], fired: {}, cheers: {} });
+  S.sync = { ...newSync(r, 'shared'), fresh: true };
+  persist();
+  await syncNow();
+  if (S.sync?.error) throw new Error(S.sync.error);
+  render();
+  roleSheet(true);
+}
+
+async function setRole(role, kid) {
+  const sy = S.sync;
+  if (!sy) return;
+  sy.role = role; sy.kid = role === 'kid' ? kid : null;
+  if (role === 'kid' && kidById(kid)) S.currentKid = kid;
+  persist();
+  try { await api('/api/me', { role, kid: sy.kid }); ui.devices = null; } catch (e) { toast('⚠️ Błąd', e.message, '#FF4B4B'); }
+  closeSheet(); render();
+}
+
+function roleSheet(first) {
+  const sy = S.sync;
+  openSheet(`<h2>${first ? '🎉 Połączono! ' : ''}Kto używa tego telefonu?</h2>
+    <p class="muted small">Dzięki temu przypomnienia trafią do właściwej osoby.</p>
+    <div class="list">
+      <button class="item" data-act="role" data-role="parent" style="text-align:left${sy.role === 'parent' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">👨‍👩‍👧</span><div class="grow"><div class="i-title">Rodzic</div><div class="i-sub">zatwierdzanie zadań, podgląd postępów</div></div></button>
+      ${S.kids.map((k) => `<button class="item" data-act="role" data-role="kid" data-kid="${k.id}" style="text-align:left${sy.role === 'kid' && sy.kid === k.id ? ';border-color:var(--blue)' : ''}">
+        <span class="avatar" style="background:${k.color}">${k.avatar}</span><div class="grow"><div class="i-title">${esc(k.name)}</div><div class="i-sub">telefon dziecka – przypomnienia o zadaniach</div></div></button>`).join('')}
+      <button class="item" data-act="role" data-role="shared" style="text-align:left${sy.role === 'shared' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">🏠</span><div class="grow"><div class="i-title">Wspólny (np. tablet)</div><div class="i-sub">przypomnienia dla wszystkich dzieci</div></div></button>
+    </div>`);
+}
+
+function joinSheet() {
+  openSheet(`<h2>🔑 Dołącz do rodziny</h2>
+    <p class="muted small">Kod znajdziesz na telefonie rodzica: Rodzic → 📱 Rodzina.</p>
+    <form data-form="join">
+      <div class="field"><label>Kod rodziny</label><input class="input" name="code" required autocomplete="off" autocapitalize="characters" placeholder="np. K7P4-2MXQ" style="font-size:24px;letter-spacing:2px;text-align:center"></div>
+      ${S.kids.length ? '<p class="small" style="color:var(--red-d)">⚠️ Dane z tego telefonu zostaną zastąpione danymi rodziny.</p>' : ''}
+      <div class="actions"><button class="btn" type="submit">Dołącz</button></div>
+    </form>`);
+}
+
+const b64ToU8 = (b64) => Uint8Array.from(atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    throw new Error(IS_IOS ? 'Na iPhonie najpierw dodaj OGI do ekranu początkowego (Udostępnij → Do ekranu początkowego) i otwórz z ikony.' : 'Ta przeglądarka nie obsługuje powiadomień push.');
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Powiadomienia są zablokowane – włącz je w ustawieniach telefonu dla tej strony.');
+  const reg = await navigator.serviceWorker.ready;
+  const { key } = await api('/api/push/key');
+  const old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe();
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+  await api('/api/push', { subscription: sub.toJSON() });
+  S.sync.push = true; S.settings.notify = true;
+  persist();
+}
+
+async function disablePush() {
+  try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch { /* nic */ }
+  try { await api('/api/push', { subscription: null }); } catch { /* nic */ }
+  S.sync.push = false; persist();
+}
+
+async function loadDevices() {
+  if (ui.devLoading) return;
+  ui.devLoading = true;
+  try { const me = await api('/api/me'); ui.devices = me.devices; if (S.sync && me.code) S.sync.code = me.code; persist(); }
+  catch { ui.devices = []; }
+  finally { ui.devLoading = false; ui.devAt = Date.now(); softRender(); }
+}
+
+function pFamily() {
+  if (!SYNC_AVAILABLE) {
+    return `<section class="card"><h3>📱 Połącz telefony rodziny</h3>
+      <p class="muted">Synchronizacja działa w pełnej wersji aplikacji pod adresem <a href="https://ogi.com.pl">ogi.com.pl</a>.</p></section>`;
+  }
+  const sy = S.sync;
+  if (!sy?.token) {
+    return `<section class="card"><h3>📱 Połącz telefony rodziny</h3>
+      <p class="muted small">Rodzic i dziecko widzą te same zadania, punkty i kieszonkowe – każde na swoim telefonie. Bez e-maili i haseł, wystarczy kod rodziny.</p>
+      <ol class="small muted" style="padding-left:18px;margin:8px 0 14px"><li>Na tym telefonie utwórz rodzinę.</li><li>Na telefonie dziecka wybierz „Mam kod rodziny” i wpisz kod.</li></ol>
+      <button class="btn block" data-act="famCreate">➕ Utwórz rodzinę</button>
+      <div style="height:10px"></div>
+      <button class="btn ghost block" data-act="famJoin">🔑 Mam już kod rodziny</button></section>`;
+  }
+  if (!ui.devLoading && (!ui.devAt || Date.now() - ui.devAt > 30000)) setTimeout(loadDevices, 0);
+  const roleLabel = sy.role === 'parent' ? '👨‍👩‍👧 Rodzic' : sy.role === 'kid' ? `${kidById(sy.kid)?.avatar || '👧'} Telefon dziecka: ${esc(kidById(sy.kid)?.name || '')}` : '🏠 Wspólny';
+  const last = sy.lastOk ? new Date(sy.lastOk).toTimeString().slice(0, 5) : '–';
+  const dirty = Object.keys(sy.dirty || {}).length;
+  const status = sy.error ? `<span class="sync-dot err"></span>Problem: ${esc(sy.error)}`
+    : !navigator.onLine ? '<span class="sync-dot off"></span>Brak internetu – zmiany wyślą się później'
+      : `<span class="sync-dot"></span>Zsynchronizowano o ${last}${dirty ? ` · w kolejce: ${dirty}` : ''}`;
+  const roleIco = (d) => (d.role === 'parent' ? '👨‍👩‍👧' : d.role === 'kid' ? kidById(d.kid)?.avatar || '👧' : '🏠');
+  const roleTxt = (d) => (d.role === 'parent' ? 'Rodzic' : d.role === 'kid' ? `Dziecko: ${esc(kidById(d.kid)?.name || '?')}` : 'Wspólny');
+  return `<section class="card"><h3>🔑 Kod rodziny</h3>
+      <p class="muted small" style="margin:6px 0 0">Na kolejnym telefonie: otwórz OGI → „Mam kod rodziny” i wpisz:</p>
+      <div class="family-code">${esc(sy.code || '')}</div>
+      <div class="grid2"><button class="btn sm blue" data-act="famShare">📤 Wyślij kod</button><button class="btn sm ghost" data-act="famNewCode">🔄 Nowy kod</button></div></section>
+    <section class="card"><h3>📱 Ten telefon</h3>
+      <div class="row" style="margin-top:8px"><div class="grow"><b>${roleLabel}</b></div><button class="btn sm ghost" data-act="roleSheet">Zmień</button></div></section>
+    <section class="card"><h3>🔔 Przypomnienia z serwera</h3>
+      <p class="muted small">Przychodzą nawet przy zamkniętej aplikacji: obowiązki 15 min przed terminem, zajęcia 30 min przed i po zakończeniu${sy.role === 'parent' ? ', a rodzicowi – prośby o zatwierdzenie' : ''}.${IS_IOS ? ' Na iPhonie działa po dodaniu OGI do ekranu początkowego.' : ''}</p>
+      ${sy.push
+        ? '<div class="grid2"><button class="btn sm blue" data-act="pushTest">🔔 Wyślij próbne</button><button class="btn sm ghost danger" data-act="pushOff">Wyłącz</button></div>'
+        : '<button class="btn block" data-act="pushOn">🔔 Włącz przypomnienia</button>'}</section>
+    <section class="card"><h3>🔄 Synchronizacja</h3>
+      <p class="small" style="margin:8px 0">${status}</p>
+      <button class="btn sm ghost block" data-act="syncNow">Synchronizuj teraz</button>
+      <h4 style="margin:14px 0 6px">Telefony w rodzinie</h4>
+      <div class="list">${ui.devices ? ui.devices.map((d) => `<div class="item"><span class="i-ico">${roleIco(d)}</span>
+        <div class="grow"><div class="i-title">${roleTxt(d)}${d.me ? ' <span class="chip ok">ten telefon</span>' : ''}</div>
+        <div class="i-sub">ostatnio: ${new Date(d.lastSeen).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${d.push ? ' · 🔔' : ''}</div></div></div>`).join('') : '<div class="muted small">Wczytywanie…</div>'}</div>
+    </section>
+    <button class="btn ghost danger block" data-act="famLeave">Odłącz ten telefon od rodziny</button>`;
+}
 
 /* ---------- reminders ---------- */
 function reminderEvents(kidId) {
@@ -994,6 +1345,7 @@ function checkReminders() {
 }
 
 async function notify(title, body, tag) {
+  if (S.sync?.push && tag) return; // przypomnienia wysyła serwer – bez dublowania
   if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
@@ -1074,7 +1426,10 @@ setInterval(() => {
   if ($('#sheet-wrap').hidden && !typing && (ui.tab !== 'parent' || dk !== ui.lastDate)) render();
   ui.lastDate = dk;
 }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); if ($('#sheet-wrap').hidden) render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); syncNow(); if ($('#sheet-wrap').hidden) render(); } });
+addEventListener('online', () => syncNow());
+setInterval(() => { if (!document.hidden) syncNow(); }, 15000);
+if (S.sync?.token) syncNow();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
