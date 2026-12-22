@@ -133,7 +133,7 @@ const kidById = (id) => S.kids.find((k) => k.id === id);
 const curKid = () => kidById(S.currentKid) || S.kids[0];
 const applies = (item, kidId) => !item.kids || item.kids.length === 0 || item.kids.includes(kidId);
 const byTime = (a, b) => (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999);
-const tasksFor = (kidId, date) => S.tasks.filter((t) => t.days.includes(date.getDay()) && applies(t, kidId)).sort(byTime);
+const tasksFor = (kidId, date) => S.tasks.filter((t) => !t.proposed && t.days.includes(date.getDay()) && applies(t, kidId)).sort(byTime);
 const actsFor = (kidId, date) => S.activities.filter((a) => a.days.includes(date.getDay()) && applies(a, kidId)).sort(byTime);
 const recOf = (kidId, dk) => S.log[dk]?.[kidId] || {};
 const ensureRec = (kidId, dk) => ((S.log[dk] ??= {})[kidId] ??= {});
@@ -253,7 +253,7 @@ function topbar() {
 
 function bottomNav() {
   const items = [['today', '🏠', 'Dziś'], ['week', '📅', 'Tydzień'], ['money', '💰', 'Kieszonkowe'], ['parent', ui.parent ? '🔓' : '🔒', 'Rodzic']];
-  const waiting = S.sync?.role === 'kid' ? 0 : pendingList().length;
+  const waiting = S.sync?.role === 'kid' ? 0 : pendingList().length + S.tasks.filter((t) => t.proposed).length;
   return `<nav class="bottomnav"><div class="inner">${items.map(([id, ico, label]) =>
     `<button class="nav-btn ${ui.tab === id ? 'active' : ''}" data-act="tab" data-id="${id}"><span class="ico">${ico}${id === 'parent' && waiting ? `<b class="badge">${waiting}</b>` : ''}</span>${label}</button>`).join('')}</div></nav>`;
 }
@@ -323,7 +323,44 @@ function viewToday() {
 
   <h2 class="section-title">🏠 Domowe <span class="count">${home.filter((t) => r[t.id]).length}/${home.length}</span></h2>
   <div class="list">${home.length ? home.map((t) => taskRow(t, r, m)).join('') : emptyBox('🎈', 'Dziś brak obowiązków domowych')}</div>
+  ${proposalsBox(kid)}
   `;
+}
+
+function proposalsBox(kid) {
+  const mine = S.tasks.filter((t) => t.proposed?.by === kid.id);
+  const adult = S.sync?.role === 'parent';
+  return `${mine.length ? `<h2 class="section-title">💡 Twoje propozycje <span class="count">${mine.length}</span></h2>
+    <div class="list">${mine.map((t) => `<div class="item"><div class="i-ico">${ico(t)}</div><div class="grow"><div class="i-title">${esc(t.title)}</div>
+      <div class="i-sub">⏳ czeka na zgodę rodzica</div></div></div>`).join('')}</div>` : ''}
+    <button class="btn ghost block" style="margin-top:14px" data-act="${adult ? 'addTaskAdult' : 'proposeTask'}">${adult ? '➕ Dodaj zadanie' : '💡 Zaproponuj nowe zadanie'}</button>`;
+}
+
+function proposeSheet() {
+  const kid = curKid(), today = new Date().getDay();
+  openSheet(`<h2>💡 Twój pomysł na zadanie</h2>
+    <p class="muted small">Wymyśl, co chcesz robić. Rodzic dostanie powiadomienie, ustali punkty i doda zadanie do Twojej listy.</p>
+    <form data-form="propose">
+      <div class="field"><label>Co chcesz robić?</label><input class="input" name="title" required maxlength="40" placeholder="np. Podlewam kwiatki" autocomplete="off"></div>
+      ${iconPicker({ icon: '⭐' }, ['⭐', ...TASK_ICONS])}
+      <div class="field"><span class="lbl">W które dni?</span>${dayChips([today])}</div>
+      <div class="field"><label>Do której godziny? (nie musisz)</label><input class="input" type="time" name="time"></div>
+      <div class="actions"><button class="btn" type="submit">Wyślij do rodzica 📨</button></div>
+    </form>`);
+}
+
+function proposalCard() {
+  const list = S.tasks.filter((t) => t.proposed);
+  if (!list.length) return '';
+  return `<section class="card" style="border-color:#FFC800;box-shadow:0 3px 0 #FFC800">
+    <h3>💡 Propozycje zadań <span class="chip soon">${list.length}</span></h3>
+    <div class="list" style="margin-top:10px">${list.map((t) => { const k = kidById(t.proposed.by); return `<div class="item">
+      ${k ? `<span class="avatar" style="background:${k.color}">${k.avatar}</span>` : ''}
+      <div class="grow"><div class="i-title">${ico(t)} ${esc(t.title)}</div>
+      <div class="i-sub">${k ? esc(k.name) : 'Dziecko'} · ${daysText(t.days)}${t.time ? ' · do ' + t.time : ''}</div></div>
+      <button class="icon-btn" data-act="propNo" data-id="${t.id}" title="Odrzuć">✖️</button>
+      <button class="btn sm" data-act="editTask" data-id="${t.id}">Dodaj</button>
+    </div>`; }).join('')}</div></section>`;
 }
 
 function emptyBox(ico, txt) { return `<div class="card empty"><div class="big">${ico}</div>${txt}</div>`; }
@@ -478,7 +515,7 @@ function viewParent() {
   const body = { tasks: pTasks, acts: pActs, kids: pKids, family: pFamily, money: pMoney, settings: pSettings }[ui.ptab]();
   return `<div class="row"><h2 class="section-title grow" style="margin:0">👨‍👩‍👧 Panel rodzica</h2>
     <button class="btn ghost sm" data-act="lock">🔒 Zablokuj</button></div>
-  ${pendingCard()}
+  ${pendingCard()}${proposalCard()}
   <div class="tabs">${tabs.map(([id, l]) => `<button class="tab ${ui.ptab === id ? 'active' : ''}" data-act="ptab" data-id="${id}">${l}</button>`).join('')}</div>
   ${body}`;
 }
@@ -501,7 +538,7 @@ function kidsText(item) {
 function pTasks() {
   const groups = [['daily', '✅ Codzienne'], ['home', '🏠 Domowe']];
   return groups.map(([g, label]) => {
-    const list = S.tasks.filter((t) => t.group === g).sort(byTime);
+    const list = S.tasks.filter((t) => t.group === g && !t.proposed).sort(byTime);
     return `<h3 class="section-title">${label} <span class="count">${list.length}</span></h3>
     <div class="list">${list.map((t) => `<div class="item">
       <div class="i-ico">${ico(t)}</div>
@@ -721,7 +758,9 @@ function shrinkImage(file) {
 
 function editTaskSheet(id) {
   const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '📚', points: 10, days: [...WD], time: '', group: 'daily', kids: null };
-  openSheet(`<h2>${t.id ? 'Edytuj obowiązek' : 'Nowy obowiązek'}</h2>
+  const pk = t.proposed && kidById(t.proposed.by);
+  openSheet(`<h2>${t.proposed ? `💡 Propozycja: ${esc(pk?.name || 'dziecko')}` : t.id ? 'Edytuj obowiązek' : 'Nowy obowiązek'}</h2>
+  ${t.proposed ? '<p class="muted small">Popraw, jeśli trzeba, ustaw punkty i kliknij „Dodaj zadanie”. Dziecko dostanie powiadomienie.</p>' : ''}
   <form data-form="task" data-id="${t.id}">
     <div class="field"><label>Nazwa</label><input class="input" name="title" required maxlength="40" value="${esc(t.title)}" placeholder="np. Podlej kwiatki"></div>
     ${iconPicker(t, TASK_ICONS)}
@@ -736,8 +775,8 @@ function editTaskSheet(id) {
     <div class="switch"><span>👀 Wymaga zatwierdzenia rodzica<br><span class="muted small">punkty dopiero po Twoim „OK”</span></span>
       <label class="toggle"><input type="checkbox" name="approve" ${t.approve ? 'checked' : ''}><span></span></label></div>
     ${kidChips(t.kids)}
-    <div class="actions">${t.id ? '<button type="button" class="btn ghost danger" data-act="delTask" data-id="' + t.id + '">Usuń</button>' : ''}
-    <button class="btn" type="submit">Zapisz</button></div>
+    <div class="actions">${t.proposed ? `<button type="button" class="btn ghost danger" data-act="propNo" data-id="${t.id}">Odrzuć</button>` : t.id ? '<button type="button" class="btn ghost danger" data-act="delTask" data-id="' + t.id + '">Usuń</button>' : ''}
+    <button class="btn" type="submit">${t.proposed ? 'Dodaj zadanie ✅' : 'Zapisz'}</button></div>
   </form>`);
 }
 
@@ -1024,6 +1063,14 @@ const actions = {
   pin: (el) => pinPress(el.dataset.k),
   lock: () => { ui.parent = false; render(); },
   editTask: (el) => editTaskSheet(el.dataset.id),
+  proposeTask: () => proposeSheet(),
+  addTaskAdult: () => requirePin(() => { ui.tab = 'parent'; ui.ptab = 'tasks'; render(); editTaskSheet(''); }),
+  propNo: (el) => requirePin(() => {
+    const t = S.tasks.find((x) => x.id === el.dataset.id);
+    if (!t || !confirm(`Odrzucić propozycję „${t.title}”?`)) return;
+    S.tasks = S.tasks.filter((x) => x !== t); save(); closeSheet(); render();
+    toast('🙅 Odrzucono', 'Dziecko dostanie powiadomienie', '#FF9600');
+  }),
   editAct: (el) => editActSheet(el.dataset.id),
   editKid: (el) => editKidSheet(el.dataset.id),
   delTask: (el) => { if (confirm('Usunąć ten obowiązek?')) { S.tasks = S.tasks.filter((t) => t.id !== el.dataset.id); save(); closeSheet(); render(); } },
@@ -1128,6 +1175,15 @@ document.addEventListener('submit', (e) => {
   const fd = new FormData(f);
   const days = fd.getAll('days').map(Number);
   const kids = fd.getAll('kids');
+  if (kind === 'propose') {
+    if (!days.length) return toast('⚠️ Wybierz dni', 'Zaznacz przynajmniej jeden dzień.', '#FF4B4B');
+    const kid = curKid();
+    S.tasks.push({ id: uid(), title: fd.get('title').trim(), icon: fd.get('icon') || '⭐', img: validImg(fd.get('img')) ? fd.get('img') : null,
+      points: 10, time: fd.get('time') || '', group: 'home', days, kids: [kid.id], proposed: { by: kid.id, at: Date.now() } });
+    save(); closeSheet(); render();
+    toast('📨 Wysłano!', 'Rodzic dostanie powiadomienie i zdecyduje 🙂', '#1CB0F6');
+    return;
+  }
   if (kind === 'caregiver') {
     const label = String(fd.get('label') || '').trim().slice(0, 24);
     setRole('parent', null, label).then(() => toast(`${careIco(label)} Gotowe!`, `Ten telefon: ${careName(label)}`, '#58CC02'));
@@ -1167,7 +1223,10 @@ document.addEventListener('submit', (e) => {
   if (kind === 'task') {
     const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), approve: fd.get('approve') === 'on', img: validImg(fd.get('img')) ? fd.get('img') : null, days, kids: kids.length ? kids : null };
     const ex = S.tasks.find((t) => t.id === f.dataset.id);
-    if (ex) Object.assign(ex, data); else S.tasks.push({ id: uid(), ...data });
+    if (ex) {
+      const wasProp = ex.proposed; Object.assign(ex, data); delete ex.proposed;
+      if (wasProp) toast('✅ Dodano', `${kidById(wasProp.by)?.name || 'Dziecko'} dostanie powiadomienie`, '#58CC02');
+    } else S.tasks.push({ id: uid(), ...data, ...(S.sync?.token ? { addedBy: careName(S.sync.label) } : {}) });
   } else if (kind === 'act') {
     const data = { name: fd.get('name').trim(), icon: fd.get('icon'), img: validImg(fd.get('img')) ? fd.get('img') : null, color: fd.get('color'), time: fd.get('time'), duration: Math.max(10, +fd.get('duration') || 60), readyPts: Math.max(0, +fd.get('readyPts') || 0), donePts: Math.max(0, +fd.get('donePts') || 0), days, kids: kids.length ? kids : null };
     const ex = S.activities.find((a) => a.id === f.dataset.id);
