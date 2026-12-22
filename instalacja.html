@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#58CC02" />
+  <title>Jak zainstalować OGI na telefonie – iPhone i Android</title>
+  <meta name="description" content="OGI zainstalujesz w minutę, bez sklepu z aplikacjami. Instrukcja krok po kroku dla iPhone'a i Androida." />
+  <meta property="og:title" content="Jak zainstalować OGI na telefonie" />
+  <meta property="og:description" content="W minutę, bez sklepu z aplikacjami – iPhone i Android." />
+  <meta property="og:image" content="https://ogi.com.pl/icon-512.png" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Nunito, system-ui, sans-serif; background: #F3FBEA; color: #3C3C3C; line-height: 1.45; }
+    main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+    header { text-align: center; }
+    header svg { width: 110px; height: 110px; }
+    h1 { font-size: 28px; font-weight: 900; margin: 6px 0 4px; }
+    .lead { margin: 0 0 18px; font-weight: 700; color: #6b6b6b; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .tab { font: inherit; font-size: 17px; font-weight: 900; padding: 14px 8px; border-radius: 16px; border: 2px solid #E5E5E5;
+      border-bottom-width: 5px; background: #fff; color: #3C3C3C; cursor: pointer; }
+    .tab[aria-selected="true"] { background: #58CC02; border-color: #46A302; color: #fff; }
+    .card { background: #fff; border: 2px solid #E5E5E5; border-radius: 20px; padding: 18px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 4px; font-size: 21px; font-weight: 900; }
+    .note { margin: 0 0 12px; font-size: 14px; font-weight: 700; color: #777; }
+    ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+    li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; padding: 10px 0; border-top: 2px dashed #EFEFEF; font-weight: 700; }
+    li:first-child { border-top: 0; }
+    li::before { content: counter(s); width: 40px; height: 40px; border-radius: 50%; background: #1CB0F6; color: #fff; font-weight: 900;
+      font-size: 19px; display: grid; place-items: center; }
+    .k { display: inline-block; background: #F1F1F1; border: 1px solid #DDD; border-radius: 8px; padding: 0 7px; font-weight: 900; white-space: nowrap; }
+    .tip { font-size: 14px; color: #777; display: block; margin-top: 3px; }
+    .done { background: #FFF6CC; border-color: #FFC800; }
+    .done li::before { background: #58CC02; }
+    .btn { display: block; text-align: center; text-decoration: none; font-weight: 900; font-size: 19px; background: #58CC02; color: #fff;
+      padding: 15px; border-radius: 16px; border-bottom: 5px solid #46A302; margin-top: 6px; }
+    .foot { text-align: center; font-size: 13px; color: #999; margin-top: 18px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M50 16 C46 4 34 4 32 9 C39 11 45 13 50 21" fill="#58CC02"/><path d="M50 18 C56 5 70 7 70 12 C63 14 56 16 50 23" fill="#46A302"/>
+      <ellipse cx="50" cy="94" rx="26" ry="4" fill="rgba(0,0,0,.08)"/>
+      <ellipse cx="22" cy="60" rx="7" ry="12" fill="#FFC800" transform="rotate(15 22 60)"/>
+      <ellipse cx="78" cy="60" rx="7" ry="12" fill="#FFC800" transform="rotate(-60 78 66)"/>
+      <ellipse cx="50" cy="56" rx="38" ry="35" fill="#FFC800"/><ellipse cx="50" cy="66" rx="27" ry="22" fill="#FFDB4D"/>
+      <circle cx="36" cy="50" r="10" fill="#fff"/><circle cx="64" cy="50" r="10" fill="#fff"/>
+      <circle cx="38" cy="52" r="5.5" fill="#3C3C3C"/><circle cx="66" cy="52" r="5.5" fill="#3C3C3C"/><circle cx="40" cy="49" r="2" fill="#fff"/><circle cx="68" cy="49" r="2" fill="#fff"/>
+      <ellipse cx="25" cy="63" rx="6" ry="3.5" fill="#FF8FA3" opacity=".7"/><ellipse cx="75" cy="63" rx="6" ry="3.5" fill="#FF8FA3" opacity=".7"/>
+      <path d="M40 66 Q50 77 60 66" stroke="#6B3E00" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </svg>
+    <h1>Jak zainstalować OGI?</h1>
+    <p class="lead">Zajmie Ci to minutę. Nie potrzebujesz sklepu z aplikacjami ani konta.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-android" aria-selected="true" data-p="android">🤖 Android</button>
+    <button class="tab" role="tab" id="t-ios" aria-selected="false" data-p="ios">🍎 iPhone</button>
+  </div>
+
+  <section class="card" id="android">
+    <h2>🤖 Android (Samsung, Xiaomi, Motorola…)</h2>
+    <p class="note">Najprościej w przeglądarce <b>Chrome</b>.</p>
+    <ol>
+      <li><div>Otwórz <b>Chrome</b> i wejdź na <b>ogi.com.pl</b></div></li>
+      <li><div>Dotknij <span class="k">⋮</span> (trzy kropki w prawym górnym rogu)</div></li>
+      <li><div>Wybierz <span class="k">Dodaj do ekranu głównego</span> albo <span class="k">Zainstaluj aplikację</span>
+        <span class="tip">Czasem Chrome sam pokaże na dole pasek „Zainstaluj OGI”. Wtedy po prostu go dotknij.</span></div></li>
+      <li><div>Potwierdź: <span class="k">Zainstaluj</span>. Na ekranie telefonu pojawi się ikonka z Ogim 🌱</div></li>
+    </ol>
+    <p class="note" style="margin:10px 0 0">Masz przeglądarkę Samsung Internet? Dotknij <span class="k">≡</span>, potem <span class="k">Dodaj stronę do</span> i <span class="k">Ekran startowy</span>.</p>
+  </section>
+
+  <section class="card" id="ios" hidden>
+    <h2>🍎 iPhone i iPad</h2>
+    <p class="note">Najprościej w przeglądarce <b>Safari</b> (niebieski kompas).</p>
+    <ol>
+      <li><div>Otwórz <b>Safari</b> i wejdź na <b>ogi.com.pl</b></div></li>
+      <li><div>Dotknij <span class="k">Udostępnij</span> (kwadrat ze strzałką w górę ⬆️)
+        <span class="tip">Nie widzisz go? Dotknij najpierw <span class="k">⋯</span> (trzy kropki) na dole ekranu.</span></div></li>
+      <li><div>Przewiń w dół i wybierz <span class="k">Do ekranu początkowego</span></div></li>
+      <li><div>Dotknij <span class="k">Dodaj</span> w prawym górnym rogu. Na ekranie telefonu pojawi się ikonka z Ogim 🌱</div></li>
+    </ol>
+    <p class="note" style="margin:10px 0 0">Ważne: na iPhonie przypomnienia działają tylko wtedy, gdy otwierasz OGI <b>z tej ikonki</b>, a nie z Safari.</p>
+  </section>
+
+  <section class="card done">
+    <h2>✅ Na koniec</h2>
+    <ol>
+      <li><div>Otwórz OGI <b>z nowej ikonki</b> na ekranie telefonu</div></li>
+      <li><div>Wybierz <b>„Jestem rodzicem – zakładam rodzinę”</b>, dodaj dzieci i ustaw PIN</div></li>
+      <li><div>Dotknij <span class="k">🔔 Włącz przypomnienia</span> i zezwól na powiadomienia
+        <span class="tip">Później znajdziesz ten przycisk w zakładce: Rodzic → 📱 Rodzina.</span></div></li>
+      <li><div>Wyślij <b>kod rodziny</b> na telefon dziecka, drugiego rodzica albo babci. Oni też instalują OGI tak samo i wybierają „mam kod”.</div></li>
+    </ol>
+  </section>
+
+  <a class="btn" href="/">Otwórz OGI 🚀</a>
+  <p class="foot">OGI · ogi.com.pl · za darmo, dla dzieci i rodziców</p>
+</main>
+<script>
+  const show = (p) => {
+    for (const id of ['android', 'ios']) document.getElementById(id).hidden = id !== p;
+    for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.p === p));
+  };
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => show(t.dataset.p)));
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || location.hash === '#iphone') show('ios');
+</script>
+</body>
+</html>
