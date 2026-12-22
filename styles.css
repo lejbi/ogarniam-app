@@ -305,3 +305,11 @@ h1, h2, h3 { margin: 0; font-weight: 900; }
 .icon-lib summary { cursor: pointer; font-weight: 800; color: var(--blue); padding: 6px 0; }
 /* ekran powitalny – rodzic */
 .ob-ava { width: 48px; height: 48px; flex: none; border-radius: 14px; border: 0; font-size: 26px; display: grid; place-items: center; }
+/* ścieżka dziecka */
+.ob-kid-btn { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 76px; font-size: 19px; text-align: left; line-height: 1.15; }
+.ob-kid-btn small { font-size: 13px; font-weight: 700; opacity: .9; text-transform: none; }
+.link-btn { background: none; border: 0; color: var(--blue); font-weight: 800; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 6px; font-family: inherit; }
+.kid-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 12px; }
+.kid-pick-btn { border: 0; border-radius: 20px; padding: 16px 8px; color: #fff; font-family: inherit; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; box-shadow: 0 5px 0 rgba(0,0,0,.18); cursor: pointer; }
+.kid-pick-btn .ava { font-size: 46px; background: rgba(255,255,255,.3); border-radius: 50%; width: 72px; height: 72px; display: grid; place-items: center; }
+.kid-pick-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.18); }
