@@ -1,6 +1,6 @@
 // Service worker OGI: network-first z cache jako zapas (offline) + powiadomienia push z serwera.
-const CACHE = 'ogarniam-fd6b9da';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.json'];
+const CACHE = 'ogarniam-3164af6';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'icon-192.png', 'manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -35,7 +35,7 @@ self.addEventListener('push', (e) => {
     body: d.body || '',
     tag: d.tag,
     renotify: !!d.tag,
-    icon: 'icon.svg',
+    icon: 'icon-192.png',
     badge: 'icon.svg',
     vibrate: [100, 50, 100],
     data: { url: d.url || '/' },

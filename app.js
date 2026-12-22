@@ -15,6 +15,18 @@ const AVATARS = ['🦊', '🐼', '🐯', '🦄', '🐸', '🐵', '🐨', '🦁',
 const COLORS = ['#1CB0F6', '#FF4B4B', '#CE82FF', '#FF9600', '#58CC02', '#FF86D0', '#2BD9C4', '#FFC800'];
 const TASK_ICONS = ['📚', '🎒', '🥪', '📵', '🛁', '🛏️', '🗂️', '🧹', '🧸', '🍽️', '🫧', '🐶', '🐱', '🐾', '🪥', '👕', '🌱', '🗑️', '🎹', '📖'];
 const ACT_ICONS = ['⚽', '🕺', '🏊', '🇬🇧', '➗', '🎹', '🥋', '🎨', '🏀', '🎾', '🤸', '♟️', '🎻', '🚴', '🧪', '💃'];
+const ICON_LIB = {
+  'Szkoła': ['📚', '📖', '✏️', '📝', '🎒', '🖍️', '📐', '🧮', '🔬', '🌍', '💻', '🗓️'],
+  'Dom': ['🧹', '🧸', '🛏️', '🗂️', '🍽️', '🫧', '🧺', '👕', '🧦', '🗑️', '♻️', '🪴', '🚿', '🧽', '🪣', '🛒'],
+  'Zwierzaki': ['🐶', '🐱', '🐾', '🐠', '🐹', '🐰', '🐦', '🐢', '🦜', '🐴'],
+  'Higiena i zdrowie': ['🪥', '🛁', '🧼', '💊', '💧', '😴', '🥦', '🍎', '🥛', '🥪'],
+  'Sport i hobby': ['⚽', '🏀', '🏊', '🚴', '🤸', '🥋', '🎾', '🏐', '⛸️', '🎨', '🎹', '🎸', '🎻', '🥁', '🎤', '♟️', '🧩', '📷'],
+  'Inne': ['📵', '📱', '⏰', '⭐', '❤️', '🌱', '🎁', '🚗', '👵', '👶', '🙏', '🌙'],
+};
+const IMG_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+const validImg = (v) => typeof v === 'string' && v.length < 16000 && IMG_RE.test(v);
+// ikona zadania/zajęć: własny obrazek (jeśli jest) albo emoji
+const ico = (x) => (validImg(x?.img) ? `<img class="ico-img" src="${x.img}" alt="">` : (x?.icon || '⭐'));
 const XP_PER_LEVEL = 200;
 
 /* ---------- helpers ---------- */
@@ -338,7 +350,7 @@ function taskRow(t, r, m) {
     else chip = `<span class="chip time">do ${t.time}</span>`;
   }
   return `<div class="task ${t.group !== 'daily' ? 'home' : ''} ${rec ? 'done' : ''} ${pending ? 'pending' : ''}" data-act="toggleTask" data-id="${t.id}" role="button" aria-pressed="${!!rec}">
-    <div class="t-ico">${t.icon}</div>
+    <div class="t-ico">${ico(t)}</div>
     <div class="grow">
       <div class="t-title">${esc(t.title)}</div>
       <div class="t-meta">${chip}${rec ? '' : `<span class="chip pts">⭐ ${t.points}</span>`}${!rec && t.approve ? '<span class="chip">👀 sprawdza rodzic</span>' : ''}</div>
@@ -369,7 +381,7 @@ function actCard(a, r, m) {
 
   return `<div class="act">
     <div class="act-head" style="--ac:${a.color}">
-      <div class="a-ico">${a.icon}</div>
+      <div class="a-ico">${ico(a)}</div>
       <div><h3>${esc(a.name)}</h3><div class="a-time">${a.time}–${fmtMin(end)}</div></div>
       <span class="a-badge">${badge}</span>
     </div>
@@ -392,9 +404,9 @@ function viewWeek() {
     return `<section class="card daycard ${dk === today ? 'today' : ''}">
       <div class="dh"><h3>${DAY_LONG[d.getDay()]}</h3><span class="muted small">${fmtDate(d)}</span>
         <span style="margin-left:auto;display:flex;gap:4px">${badge}${pts ? `<span class="chip pts">⭐ ${pts}</span>` : ''}</span></div>
-      ${acts.length ? `<div class="mini-acts">${acts.map((a) => `<div class="mini-act" style="background:${a.color}">${a.icon} <b>${esc(a.name)}</b>
+      ${acts.length ? `<div class="mini-acts">${acts.map((a) => `<div class="mini-act" style="background:${a.color}">${ico(a)} <b>${esc(a.name)}</b>
         ${r[`a:${a.id}:d`] ? '✅' : ''}<span class="tm">${a.time}–${fmtMin(toMin(a.time) + a.duration)}</span></div>`).join('')}</div>` : '<div class="muted small">Brak zajęć dodatkowych 🎈</div>'}
-      <div class="task-icons">${tasks.map((t) => `<span class="${r[t.id] ? 'ok' : ''}" title="${esc(t.title)}${t.time ? ' · ' + t.time : ''}">${t.icon}</span>`).join('')}</div>
+      <div class="task-icons">${tasks.map((t) => `<span class="${r[t.id] ? 'ok' : ''}" title="${esc(t.title)}${t.time ? ' · ' + t.time : ''}">${ico(t)}</span>`).join('')}</div>
     </section>`;
   }).join('')}`;
 }
@@ -492,7 +504,7 @@ function pTasks() {
     const list = S.tasks.filter((t) => t.group === g).sort(byTime);
     return `<h3 class="section-title">${label} <span class="count">${list.length}</span></h3>
     <div class="list">${list.map((t) => `<div class="item">
-      <div class="i-ico">${t.icon}</div>
+      <div class="i-ico">${ico(t)}</div>
       <div class="grow"><div class="i-title">${esc(t.title)}</div>
       <div class="i-sub">${daysText(t.days)}${t.time ? ' · do ' + t.time : ''} · ⭐ ${t.points}${kidsText(t)}</div></div>
       <button class="icon-btn" data-act="editTask" data-id="${t.id}" aria-label="Edytuj">✏️</button></div>`).join('')}</div>`;
@@ -503,7 +515,7 @@ function pActs() {
   const list = [...S.activities].sort(byTime);
   return `<p class="muted small" style="margin:0 2px">Dziecko dostaje przypomnienie 30 min przed zajęciami, oznacza gotowość (okno: ${S.settings.readyWindow} min przed startem), a po zajęciach je odhacza.</p>
   <div class="list">${list.map((a) => `<div class="item">
-    <div class="i-ico" style="background:${a.color};border-radius:12px;height:40px;display:grid;place-items:center">${a.icon}</div>
+    <div class="i-ico" style="background:${a.color};border-radius:12px;height:40px;display:grid;place-items:center">${ico(a)}</div>
     <div class="grow"><div class="i-title">${esc(a.name)}</div>
     <div class="i-sub">${daysText(a.days)} · ${a.time} (${a.duration} min) · ⭐ ${a.readyPts}+${a.donePts}${kidsText(a)}</div></div>
     <button class="icon-btn" data-act="editAct" data-id="${a.id}" aria-label="Edytuj">✏️</button></div>`).join('')}</div>
@@ -591,10 +603,27 @@ function pSettings() {
 /* ---------- onboarding ---------- */
 let obAvatar = AVATARS[0], obColor = COLORS[0];
 function viewOnboarding() {
-  return `<div class="onboard">
-    ${mascot('party', 130)}
-    <h1>OGI</h1>
-    <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>OGI</b> 🌱 Pomogę Ci ogarnąć dzień i pamiętać o lekcjach, zajęciach i obowiązkach. Za każdą odhaczoną rzecz dostajesz punkty, a punkty = kieszonkowe! 💰</p>
+  const back = '<button type="button" class="btn ghost sm" data-act="obBack" style="align-self:flex-start">← Wróć</button>';
+  if (ui.ob === 'parent') {
+    return `<div class="onboard">
+    ${back}
+    ${mascot('happy', 100)}
+    <h2 style="margin:0">Zakładamy rodzinę 👨‍👩‍👧</h2>
+    <form class="card" data-form="obParent">
+      <div class="field"><span class="lbl">Twoje dzieci (dotknij zwierzaka, żeby go zmienić)</span>
+        <div id="ob-kids">${obKidRow(0)}</div>
+        <button type="button" class="btn ghost sm block" data-act="obAddKid">➕ Dodaj kolejne dziecko</button></div>
+      <div class="field"><label>Ustaw PIN rodzica (4 cyfry)</label>
+        <input class="input" name="pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="np. 4821" autocomplete="off" style="font-size:22px;letter-spacing:6px;text-align:center">
+        <p class="muted small" style="margin:6px 0 0">PIN chroni panel rodzica – dzieci nie dodadzą sobie punktów. Taki sam PIN obowiązuje na wszystkich telefonach rodziny.</p></div>
+      <button class="btn block" type="submit">Załóż rodzinę 🚀</button>
+    </form>
+  </div>`;
+  }
+  if (ui.ob === 'solo') {
+    return `<div class="onboard">
+    ${back}
+    ${mascot('party', 110)}
     <form class="card" data-form="onboard">
       <div class="field"><label>Jak masz na imię?</label><input class="input" name="name" required maxlength="20" placeholder="np. Zosia" autocomplete="off"></div>
       <div class="field"><span class="lbl">Wybierz swojego zwierzaka</span>
@@ -603,9 +632,25 @@ function viewOnboarding() {
         <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === obColor ? 'sel' : ''}" style="background:${c}" data-act="obColor" data-v="${c}"></button>`).join('')}</div></div>
       <button class="btn block" type="submit">Zaczynamy! 🚀</button>
       <p class="muted small" style="text-align:center;margin:12px 0 0">Rodzic może później dodać rodzeństwo i zmienić plan (PIN: 1234).</p>
-      ${SYNC_AVAILABLE ? '<button type="button" class="btn ghost block" style="margin-top:12px" data-act="famJoin">📲 Mam kod rodziny</button>' : ''}
     </form>
   </div>`;
+  }
+  return `<div class="onboard">
+    ${mascot('party', 130)}
+    <h1>OGI</h1>
+    <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>OGI</b> 🌱 Pomogę ogarnąć dzień: lekcje, zajęcia i obowiązki. Za odhaczone rzeczy są punkty, a punkty = kieszonkowe! 💰</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <button type="button" class="btn block" data-act="obParent">👨‍👩‍👧 Jestem rodzicem – zakładam rodzinę</button>
+      ${SYNC_AVAILABLE ? `<button type="button" class="btn blue block" data-act="famJoin">📲 Mam kod rodziny</button>
+      <p class="muted small" style="margin:-4px 0 0;text-align:center">dla dziecka i drugiego rodzica – kod jest na telefonie rodzica, który założył rodzinę</p>` : ''}
+      <button type="button" class="btn ghost block" data-act="obSolo">🧒 Tylko na tym telefonie, bez rodziny</button>
+    </div>
+  </div>`;
+}
+function obKidRow(i) {
+  return `<div class="row ob-kid" style="margin-bottom:8px">
+    <button type="button" class="ob-ava" data-act="obCycle" style="background:${COLORS[i % COLORS.length]}">${AVATARS[i % AVATARS.length]}</button>
+    <input class="input grow" name="kid" ${i === 0 ? 'required' : ''} maxlength="20" placeholder="Imię dziecka" autocomplete="off"></div>`;
 }
 
 /* ---------- render ---------- */
@@ -634,12 +679,49 @@ function emojiRow(list, cur, name) {
     `<button type="button" class="${e === cur ? 'sel' : ''}" data-act="pickEmoji" data-name="${name}" data-v="${e}">${e}</button>`).join('')}</div>`;
 }
 
+function iconPicker(x, base) {
+  const img = validImg(x.img) ? x.img : '';
+  const list = base.includes(x.icon) ? base : [x.icon, ...base];
+  const btn = (e) => `<button type="button" class="${!img && e === x.icon ? 'sel' : ''}" data-act="pickEmoji" data-name="icon" data-v="${e}">${e}</button>`;
+  return `<div class="field"><span class="lbl">Ikona</span>
+    <input type="hidden" name="icon" value="${esc(x.icon)}"><input type="hidden" name="img" value="${img}">
+    <div class="emoji-pick icon-pick">${list.map(btn).join('')}
+      <button type="button" class="upload ${img ? 'sel' : ''}" data-act="iconUpload" title="Własna ikonka">${img ? `<img class="ico-img" src="${img}" alt="">` : '📷'}</button></div>
+    <details class="icon-lib"><summary>📚 Więcej ikon</summary>
+      ${Object.entries(ICON_LIB).map(([cat, arr]) => `<div class="lbl small" style="margin:10px 0 4px">${cat}</div><div class="emoji-pick">${arr.map(btn).join('')}</div>`).join('')}
+    </details>
+    <input type="file" accept="image/*" data-icon-file hidden>
+    <p class="muted small" style="margin:6px 0 0">📷 = Twoja własna ikonka (zdjęcie lub obrazek). Zapisujemy ją jako malutki obrazek ~5 KB.</p></div>`;
+}
+
+// zmniejsza wybrany obrazek do 96×96 (kadr ze środka) – kilka KB, mieści się w synchronizacji
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const S2 = 96, c = document.createElement('canvas'); c.width = c.height = S2;
+      const side = Math.min(im.width, im.height), g = c.getContext('2d');
+      g.drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, S2, S2);
+      let out = '';
+      for (const q of [0.85, 0.7, 0.55, 0.4]) {
+        out = c.toDataURL('image/webp', q);
+        if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', q);
+        if (out.length < 12000) break;
+      }
+      validImg(out) ? resolve(out) : reject(new Error('Obrazek jest za duży albo w nieznanym formacie.'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Nie udało się odczytać obrazka.')); };
+    im.src = url;
+  });
+}
+
 function editTaskSheet(id) {
   const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '📚', points: 10, days: [...WD], time: '', group: 'daily', kids: null };
   openSheet(`<h2>${t.id ? 'Edytuj obowiązek' : 'Nowy obowiązek'}</h2>
   <form data-form="task" data-id="${t.id}">
     <div class="field"><label>Nazwa</label><input class="input" name="title" required maxlength="40" value="${esc(t.title)}" placeholder="np. Podlej kwiatki"></div>
-    <div class="field"><span class="lbl">Ikona</span>${emojiRow(TASK_ICONS.includes(t.icon) ? TASK_ICONS : [t.icon, ...TASK_ICONS], t.icon, 'icon')}</div>
+    ${iconPicker(t, TASK_ICONS)}
     <div class="grid2">
       <div class="field"><label>Punkty</label><input class="input" type="number" name="points" min="1" max="200" value="${t.points}"></div>
       <div class="field"><label>Termin (do godz.)</label><input class="input" type="time" name="time" value="${t.time || ''}"></div>
@@ -661,7 +743,7 @@ function editActSheet(id) {
   openSheet(`<h2>${a.id ? 'Edytuj zajęcia' : 'Nowe zajęcia'}</h2>
   <form data-form="act" data-id="${a.id}">
     <div class="field"><label>Nazwa</label><input class="input" name="name" required maxlength="30" value="${esc(a.name)}" placeholder="np. Szachy"></div>
-    <div class="field"><span class="lbl">Ikona</span>${emojiRow(ACT_ICONS.includes(a.icon) ? ACT_ICONS : [a.icon, ...ACT_ICONS], a.icon, 'icon')}</div>
+    ${iconPicker(a, ACT_ICONS)}
     <div class="field"><span class="lbl">Kolor</span><input type="hidden" name="color" value="${a.color}">
       <div class="color-pick">${COLORS.map((c) => `<button type="button" class="${c === a.color ? 'sel' : ''}" style="background:${c}" data-act="pickColor" data-v="${c}"></button>`).join('')}</div></div>
     <div class="grid2">
@@ -777,7 +859,7 @@ function pendingCard() {
     <h3>👀 Do zatwierdzenia <span class="chip soon">${list.length}</span></h3>
     <div class="list" style="margin-top:10px">${list.map((p) => `<div class="item">
       <span class="avatar" style="background:${p.kid.color}">${p.kid.avatar}</span>
-      <div class="grow"><div class="i-title">${p.t ? `${p.t.icon} ${esc(p.t.title)}` : esc(p.key)}</div>
+      <div class="grow"><div class="i-title">${p.t ? `${ico(p.t)} ${esc(p.t.title)}` : esc(p.key)}</div>
       <div class="i-sub">${esc(p.kid.name)} · ${fmtDate(fromKey(p.dk))} ${new Date(p.v.t).toTimeString().slice(0, 5)} · ⭐ ${p.v.pts}</div></div>
       <button class="icon-btn" data-act="approveNo" data-dk="${p.dk}" data-kid="${p.kid.id}" data-key="${esc(p.key)}" title="Do poprawki">🔁</button>
       <button class="btn sm" data-act="approveYes" data-dk="${p.dk}" data-kid="${p.kid.id}" data-key="${esc(p.key)}">✓</button>
@@ -893,6 +975,11 @@ const actions = {
   approveNo: (el) => approve(el.dataset.dk, el.dataset.kid, el.dataset.key, false),
   famCreate: () => createFamily(),
   famJoin: () => joinSheet(),
+  obParent: () => { ui.ob = 'parent'; render(); },
+  obSolo: () => { ui.ob = 'solo'; render(); },
+  obBack: () => { ui.ob = null; render(); },
+  obAddKid: () => { const box = $('#ob-kids'); if (box.children.length < 6) box.insertAdjacentHTML('beforeend', obKidRow(box.children.length)); box.lastElementChild.querySelector('input').focus(); },
+  obCycle: (el) => { el.textContent = AVATARS[(AVATARS.indexOf(el.textContent) + 1) % AVATARS.length]; },
   roleSheet: () => roleSheet(false),
   role: (el) => setRole(el.dataset.role, el.dataset.kid),
   syncNow: async () => { await syncNow(); render(); if (S.sync && !S.sync.error) toast('🔄 Gotowe', 'Dane są aktualne', '#58CC02'); },
@@ -941,7 +1028,24 @@ const actions = {
   bonusQuick: (el) => { $('#sheet [name=pts]').value = el.dataset.v; },
   pickEmoji: (el) => {
     const f = el.closest('form'); f.querySelector(`[name=${el.dataset.name}]`).value = el.dataset.v;
-    el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el));
+    const scope = el.closest('.icon-pick, .icon-lib') ? el.closest('.field') : el.parentElement;
+    scope.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el));
+    const img = f.querySelector('[name=img]');
+    if (img && el.dataset.name === 'icon') { img.value = ''; const up = f.querySelector('.upload'); if (up) up.textContent = '📷'; }
+  },
+  iconUpload: (el) => {
+    const inp = el.closest('.field').querySelector('[data-icon-file]');
+    inp.onchange = async () => {
+      const file = inp.files[0]; inp.value = '';
+      if (!file) return;
+      try {
+        const data = await shrinkImage(file);
+        el.closest('form').querySelector('[name=img]').value = data;
+        el.innerHTML = `<img class="ico-img" src="${data}" alt="">`;
+        el.closest('.field').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b === el));
+      } catch (e) { toast('⚠️ Ikonka', e.message, '#FF4B4B'); }
+    };
+    inp.click();
   },
   pickColor: (el) => {
     const f = el.closest('form'); f.querySelector('[name=color]').value = el.dataset.v;
@@ -1023,27 +1127,44 @@ document.addEventListener('submit', (e) => {
     joinFamily(fd.get('code')).catch((err) => { btn.disabled = false; btn.textContent = 'Dołącz'; toast('⚠️ Nie udało się dołączyć', err.message, '#FF4B4B'); });
     return;
   }
+  if (kind === 'obParent') {
+    const pin = String(fd.get('pin') || '');
+    if (!/^\d{4}$/.test(pin)) return toast('⚠️ PIN', 'PIN to dokładnie 4 cyfry.', '#FF4B4B');
+    [...f.querySelectorAll('.ob-kid')].forEach((row, i) => {
+      const name = row.querySelector('input').value.trim();
+      if (name) S.kids.push({ id: uid(), ord: S.kids.length, name, avatar: row.querySelector('.ob-ava').textContent, color: COLORS[i % COLORS.length], created: dkey(new Date()) });
+    });
+    if (!S.kids.length) return toast('⚠️ Dzieci', 'Wpisz imię przynajmniej jednego dziecka.', '#FF4B4B');
+    S.settings.pin = pin; S.currentKid = S.kids[0].id;
+    ui.ob = null; ui.parent = true; ui.tab = 'parent'; ui.ptab = 'family';
+    save(); render();
+    confettiBurst(innerWidth / 2, innerHeight / 3, 120); ding();
+    if (S.sync?.token) { setRole('parent'); toast('🌱 Gotowe!', 'Dzieci dodane do Waszej rodziny.', '#58CC02'); }
+    else if (SYNC_AVAILABLE) createFamily(true);
+    else toast('🌱 Gotowe!', 'Rodzina założona na tym telefonie.', '#58CC02');
+    return;
+  }
   if (kind === 'onboard') {
     const id = uid();
     S.kids.push({ id, name: fd.get('name').trim(), avatar: obAvatar, color: obColor, created: dkey(new Date()) });
-    S.currentKid = id; save(); render();
+    S.currentKid = id; ui.ob = null; save(); render();
     confettiBurst(innerWidth / 2, innerHeight / 3, 120); ding();
     setTimeout(() => toast('🌱 Witaj w OGI!', 'Odhaczaj zadania i zbieraj punkty!', '#58CC02'), 400);
     return;
   }
   if ((kind === 'task' || kind === 'act') && !days.length) return toast('⚠️ Wybierz dni', 'Zaznacz przynajmniej jeden dzień tygodnia.', '#FF4B4B');
   if (kind === 'task') {
-    const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), approve: fd.get('approve') === 'on', days, kids: kids.length ? kids : null };
+    const data = { title: fd.get('title').trim(), icon: fd.get('icon'), points: Math.max(1, +fd.get('points') || 1), time: fd.get('time') || '', group: fd.get('group'), approve: fd.get('approve') === 'on', img: validImg(fd.get('img')) ? fd.get('img') : null, days, kids: kids.length ? kids : null };
     const ex = S.tasks.find((t) => t.id === f.dataset.id);
     if (ex) Object.assign(ex, data); else S.tasks.push({ id: uid(), ...data });
   } else if (kind === 'act') {
-    const data = { name: fd.get('name').trim(), icon: fd.get('icon'), color: fd.get('color'), time: fd.get('time'), duration: Math.max(10, +fd.get('duration') || 60), readyPts: Math.max(0, +fd.get('readyPts') || 0), donePts: Math.max(0, +fd.get('donePts') || 0), days, kids: kids.length ? kids : null };
+    const data = { name: fd.get('name').trim(), icon: fd.get('icon'), img: validImg(fd.get('img')) ? fd.get('img') : null, color: fd.get('color'), time: fd.get('time'), duration: Math.max(10, +fd.get('duration') || 60), readyPts: Math.max(0, +fd.get('readyPts') || 0), donePts: Math.max(0, +fd.get('donePts') || 0), days, kids: kids.length ? kids : null };
     const ex = S.activities.find((a) => a.id === f.dataset.id);
     if (ex) Object.assign(ex, data); else S.activities.push({ id: uid(), ...data });
   } else if (kind === 'kid') {
     const data = { name: fd.get('name').trim(), avatar: fd.get('avatar'), color: fd.get('color') };
     const ex = kidById(f.dataset.id);
-    if (ex) Object.assign(ex, data); else S.kids.push({ id: uid(), created: dkey(new Date()), ...data });
+    if (ex) Object.assign(ex, data); else S.kids.push({ id: uid(), ord: S.kids.length, created: dkey(new Date()), ...data });
   } else if (kind === 'bonus') {
     const pts = parseInt(fd.get('pts'), 10);
     if (!pts) return;
@@ -1090,7 +1211,7 @@ function applyFlat(flat) {
     else if (k.startsWith('adj:')) adjust.push(v);
     else if (k.startsWith('pay|')) payouts.push(v);
   }
-  kids.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || String(a.name).localeCompare(String(b.name)));
+  kids.sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || String(a.created || '').localeCompare(String(b.created || '')) || String(a.name).localeCompare(String(b.name)));
   adjust.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   Object.assign(S, { kids, tasks, activities: acts, log, adjust, payouts });
   if (settings) S.settings = { ...S.settings, ...settings };
@@ -1177,7 +1298,16 @@ function newSync(r, role, kid) {
   return { token: r.token, deviceId: r.deviceId, code: r.code, seq: 0, shadow: {}, dirty: {}, role, kid: kid || null, push: false, lastOk: 0, error: '' };
 }
 
-async function createFamily() {
+function familyReadySheet(code) {
+  openSheet(`<h2>🎉 Rodzina założona!</h2>
+    <p class="muted small">To jest Wasz kod rodziny. Na telefonie <b>dziecka</b> i <b>drugiego rodzica</b>: otwórz <b>${esc(location.host)}</b> → „📲 Mam kod rodziny” → wpisz kod → wybierz, kto używa telefonu.</p>
+    <div class="family-code">${esc(code)}</div>
+    <div class="grid2"><button class="btn sm blue" data-act="famShare">📤 Wyślij kod</button><button class="btn sm" data-act="pushOn">🔔 Włącz przypomnienia</button></div>
+    <p class="muted small">Kod zawsze znajdziesz w: Rodzic → 📱 Rodzina.${IS_IOS ? ' Na iPhonie przypomnienia działają po dodaniu OGI do ekranu początkowego.' : ''}</p>
+    <div class="actions"><button class="btn ghost" data-act="closeSheet">Gotowe</button></div>`);
+}
+
+async function createFamily(first) {
   try {
     const r = await api('/api/family', { role: 'parent' });
     S.sync = newSync(r, 'parent');
@@ -1185,7 +1315,8 @@ async function createFamily() {
     await syncNow();
     ui.devices = null;
     render();
-    toast('📱 Rodzina utworzona!', `Kod rodziny: ${r.code}. Wpisz go na telefonie dziecka.`, '#58CC02');
+    if (first) familyReadySheet(r.code);
+    else toast('📱 Rodzina utworzona!', `Kod rodziny: ${r.code}. Wpisz go na telefonie dziecka.`, '#58CC02');
   } catch (e) { toast('⚠️ Nie udało się', e.message, '#FF4B4B'); }
 }
 
@@ -1215,7 +1346,7 @@ function roleSheet(first) {
   openSheet(`<h2>${first ? '🎉 Połączono! ' : ''}Kto używa tego telefonu?</h2>
     <p class="muted small">Dzięki temu przypomnienia trafią do właściwej osoby.</p>
     <div class="list">
-      <button class="item" data-act="role" data-role="parent" style="text-align:left${sy.role === 'parent' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">👨‍👩‍👧</span><div class="grow"><div class="i-title">Rodzic</div><div class="i-sub">zatwierdzanie zadań, podgląd postępów</div></div></button>
+      <button class="item" data-act="role" data-role="parent" style="text-align:left${sy.role === 'parent' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">👨‍👩‍👧</span><div class="grow"><div class="i-title">Rodzic</div><div class="i-sub">mama lub tata – zatwierdzanie zadań, podgląd postępów</div></div></button>
       ${S.kids.map((k) => `<button class="item" data-act="role" data-role="kid" data-kid="${k.id}" style="text-align:left${sy.role === 'kid' && sy.kid === k.id ? ';border-color:var(--blue)' : ''}">
         <span class="avatar" style="background:${k.color}">${k.avatar}</span><div class="grow"><div class="i-title">${esc(k.name)}</div><div class="i-sub">telefon dziecka – przypomnienia o zadaniach</div></div></button>`).join('')}
       <button class="item" data-act="role" data-role="shared" style="text-align:left${sy.role === 'shared' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">🏠</span><div class="grow"><div class="i-title">Wspólny (np. tablet)</div><div class="i-sub">przypomnienia dla wszystkich dzieci</div></div></button>
@@ -1349,7 +1480,7 @@ async function notify(title, body, tag) {
   if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    const opts = { body, tag, icon: 'icon.svg', badge: 'icon.svg', vibrate: [100, 50, 100] };
+    const opts = { body, tag, icon: 'icon-192.png', vibrate: [100, 50, 100] };
     if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
   } catch { /* ignoruj */ }
 }
