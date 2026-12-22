@@ -313,3 +313,8 @@ h1, h2, h3 { margin: 0; font-weight: 900; }
 .kid-pick-btn { border: 0; border-radius: 20px; padding: 16px 8px; color: #fff; font-family: inherit; font-size: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; box-shadow: 0 5px 0 rgba(0,0,0,.18); cursor: pointer; }
 .kid-pick-btn .ava { font-size: 46px; background: rgba(255,255,255,.3); border-radius: 50%; width: 72px; height: 72px; display: grid; place-items: center; }
 .kid-pick-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.18); }
+/* katalog zajęć */
+.act-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+.act-catalog button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 3px 0 var(--line); }
+.act-catalog button span { font-size: 24px; }
+.act-catalog button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
