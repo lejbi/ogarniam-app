@@ -771,6 +771,20 @@ function shrinkImage(file) {
   });
 }
 
+// wagi punktowe do wyboru; podpowiedź zależy od rodzaju zadania
+const PTS_LEVELS = [[3, 'mała'], [5, 'średnia'], [10, 'duża'], [15, 'bardzo duża'], [20, 'ekstra']];
+const PTS_DEFAULT = { daily: 3, home: 10 };
+function typeAndPoints(t, fresh) {
+  const g = fresh ? '' : t.group, pts = fresh ? '' : t.points;
+  return `<div class="field"><span class="lbl">1. Rodzaj zadania</span><div class="type-pick">
+      <label><input type="radio" name="group" value="daily" data-act="taskType" required ${g === 'daily' ? 'checked' : ''}><span><b>✅ Podstawowe</b><small>codzienna rutyna (łóżko, lekcje, zęby) · liczy się do serii 🔥 · zwykle 3–5 pkt</small></span></label>
+      <label><input type="radio" name="group" value="home" data-act="taskType" required ${g === 'home' ? 'checked' : ''}><span><b>🏠 Dodatkowe</b><small>pomoc w domu, większy wysiłek · zwykle 10–20 pkt</small></span></label></div></div>
+    <div class="field"><span class="lbl">2. Waga punktowa</span><div class="chips pts-pick">
+      ${PTS_LEVELS.map(([v, n]) => `<label class="chk"><input type="radio" name="ptsPick" value="${v}" data-act="ptsPick" ${+pts === v ? 'checked' : ''}><span>⭐ ${v} <small>${n}</small></span></label>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><span class="small muted">albo własna liczba:</span><input class="input" style="max-width:110px" type="number" name="points" data-act="ptsManual" min="1" max="200" required value="${pts}" placeholder="pkt"></div>
+      </div>`;
+}
+
 function editTaskSheet(id) {
   const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '⭐', points: 10, days: [...WD], time: '', group: 'home', kids: null };
   const pk = t.proposed && kidById(t.proposed.by);
@@ -780,13 +794,8 @@ function editTaskSheet(id) {
     ${t.id ? '' : `<div class="field"><span class="lbl">Podpowiedzi</span><div class="chips">${TASK_SUGGEST.map(([n, i], idx) => `<button type="button" class="btn sm ghost" data-act="taskSuggest" data-i="${idx}">${i} ${n}</button>`).join('')}</div></div>`}
     <div class="field"><label>Nazwa</label><input class="input" name="title" required maxlength="40" value="${esc(t.title)}" placeholder="np. Podlej kwiatki"></div>
     ${iconPicker(t, TASK_ICONS)}
-    <div class="grid2">
-      <div class="field"><label>Punkty</label><input class="input" type="number" name="points" min="1" max="200" value="${t.points}"></div>
-      <div class="field"><label>Termin (do godz.)</label><input class="input" type="time" name="time" value="${t.time || ''}"></div>
-    </div>
-    <div class="field"><span class="lbl">Rodzaj</span><div class="chips">
-      <label class="chk"><input type="radio" name="group" value="daily" ${t.group === 'daily' ? 'checked' : ''}><span>✅ Podstawowy – codzienny (mniej pkt, liczy się do serii)</span></label>
-      <label class="chk"><input type="radio" name="group" value="home" ${t.group !== 'daily' ? 'checked' : ''}><span>🏠 Dodatkowy – domowy (więcej pkt)</span></label></div></div>
+    ${typeAndPoints(t, !t.id || t.proposed)}
+    <div class="field"><label>Termin (do godz.) – nie musisz</label><input class="input" type="time" name="time" value="${t.time || ''}"></div>
     <div class="field"><span class="lbl">Dni tygodnia</span>${dayChips(t.days)}</div>
     <div class="switch"><span>👀 Wymaga zatwierdzenia rodzica<br><span class="muted small">punkty dopiero po Twoim „OK”</span></span>
       <label class="toggle"><input type="checkbox" name="approve" ${t.approve ? 'checked' : ''}><span></span></label></div>
@@ -1098,10 +1107,19 @@ const actions = {
   actCatalog: () => actCatalogSheet(),
   actCatalogGo: () => { ui.tab = 'parent'; ui.ptab = 'acts'; render(); actCatalogSheet(); },
   actPreset: (el) => { const c = ACT_CATALOG[+el.dataset.i]; editActSheet('', c ? { name: c[0], icon: c[1], duration: c[2] } : {}); },
+  taskType: (el) => {
+    const f = el.closest('form'), p = f.querySelector('[name=points]');
+    if (f.dataset.ptsManual) return; // rodzic już sam ustawił punkty
+    p.value = PTS_DEFAULT[el.value];
+    f.querySelectorAll('[name=ptsPick]').forEach((r) => { r.checked = +r.value === +p.value; });
+  },
+  ptsPick: (el) => { const f = el.closest('form'); f.querySelector('[name=points]').value = el.value; f.dataset.ptsManual = '1'; },
+  ptsManual: (el) => { const f = el.closest('form'); f.dataset.ptsManual = '1'; f.querySelectorAll('[name=ptsPick]').forEach((r) => { r.checked = +r.value === +el.value; }); },
   taskSuggest: (el) => {
     const [title, icon, pts, group] = TASK_SUGGEST[+el.dataset.i], f = el.closest('form');
     f.querySelector('[name=title]').value = title; f.querySelector('[name=points]').value = pts;
     f.querySelector(`[name=group][value=${group}]`).checked = true;
+    f.querySelectorAll('[name=ptsPick]').forEach((r) => { r.checked = +r.value === pts; });
     const btn = f.querySelector(`.icon-pick button[data-v="${icon}"], .icon-lib button[data-v="${icon}"]`);
     if (btn) actions.pickEmoji(btn); else f.querySelector('[name=icon]').value = icon;
   },
