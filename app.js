@@ -13,7 +13,7 @@ const WD = [1, 2, 3, 4, 5];
 const SCHOOL_EVE = [0, 1, 2, 3, 4]; // pakowanie plecaka: wieczór przed dniem szkolnym
 const AVATARS = ['🦊', '🐼', '🐯', '🦄', '🐸', '🐵', '🐨', '🦁', '🐰', '🐙', '🦖', '🐱', '🐶', '🐧', '🦋', '🐲'];
 const COLORS = ['#1CB0F6', '#FF4B4B', '#CE82FF', '#FF9600', '#58CC02', '#FF86D0', '#2BD9C4', '#FFC800'];
-const TASK_ICONS = ['📚', '🎒', '🥪', '📵', '🛁', '🛏️', '🗂️', '🧹', '🧸', '🍽️', '🫧', '🐶', '🐱', '🐾', '🪥', '👕', '🌱', '🗑️', '🎹', '📖'];
+const TASK_ICONS = ['🥣', '🚸', '📝', '📚', '🎒', '🥪', '📵', '🛁', '🛏️', '🗂️', '🧹', '🧸', '🍽️', '🫧', '🐶', '🐱', '🐾', '🪥', '👕', '🌱', '🗑️', '🎹', '📖'];
 const ACT_ICONS = ['🎸', '🎤', '🤖', '🩰', '🎭', '🧗', '🐴', '⛸️', '🏐', '🇩🇪', '⚜️', '🗣️', '⚽', '🕺', '🏊', '🇬🇧', '➗', '🎹', '🥋', '🎨', '🏀', '🎾', '🤸', '♟️', '🎻', '🚴', '🧪', '💃'];
 const ICON_LIB = {
   'Szkoła': ['📚', '📖', '✏️', '📝', '🎒', '🖍️', '📐', '🧮', '🔬', '🌍', '💻', '🗓️'],
@@ -60,7 +60,9 @@ const plural = (n, one, few, many) => {
 /* Zadania podstawowe (codzienne) = mniej punktów, dodatkowe (domowe) = więcej. */
 function defaultTasks() {
   return [
-    { id: 'bed', title: 'Pościel łóżko', icon: '🛏️', points: 3, days: WD, time: '07:45', group: 'daily' },
+    { id: 'breakfast', title: 'Zjedz śniadanko', icon: '🥣', points: 3, days: WD, time: '07:15', group: 'daily' },
+    { id: 'bed', title: 'Pościel łóżko', icon: '🛏️', points: 3, days: WD, time: '07:30', group: 'daily' },
+    { id: 'ready', title: 'Gotowość do szkoły / przedszkola', icon: '🚸', points: 5, days: WD, time: '07:45', group: 'daily' },
     { id: 'homework', title: 'Odrób lekcje', icon: '📚', points: 5, days: WD, time: '18:00', group: 'daily' },
     { id: 'lunchbox', title: 'Umyj śniadaniówkę i bidon', icon: '🥪', points: 3, days: WD, time: '18:30', group: 'daily' },
     { id: 'backpack', title: 'Spakuj plecak na jutro', icon: '🎒', points: 3, days: SCHOOL_EVE, time: '19:30', group: 'daily' },
@@ -80,12 +82,29 @@ const PET_TASKS = {
   cat: [{ id: 'cat', title: 'Nakarm kotka', icon: '🐱', points: 10, days: ALL, time: '18:00', group: 'home' },
     { id: 'litter', title: 'Posprzątaj kuwetę', icon: '🐾', points: 10, days: ALL, time: '19:00', group: 'home' }],
 };
-// podpowiedzi przy dodawaniu obowiązku
-const TASK_SUGGEST = [
-  ['Umyj zęby', '🪥', 3, 'daily'], ['Poczytaj 20 minut', '📖', 5, 'daily'], ['Poćwicz na instrumencie', '🎹', 5, 'daily'], ['Ruch na świeżym powietrzu', '🚴', 5, 'daily'],
-  ['Podlej kwiatki', '🪴', 10, 'home'], ['Nakryj do stołu', '🍽️', 10, 'home'], ['Poskładaj pranie', '🧺', 10, 'home'], ['Wyprowadź psa', '🐶', 15, 'home'],
-  ['Nakarm rybki', '🐠', 5, 'home'], ['Pomóż w zakupach', '🛒', 15, 'home'], ['Umyj naczynia', '🧽', 15, 'home'], ['Wynieś śmieci', '🗑️', 10, 'home'],
-];
+// katalog obowiązków do wyboru: [nazwa, ikona, punkty, rodzaj, dni]
+// rodzaj: 'daily' = podstawowe (mniej pkt), 'home' = dodatkowe (więcej pkt)
+const D = 'daily', H = 'home';
+const TASK_CATALOG = {
+  '🌅 Poranek': [['Zjedz śniadanko', '🥣', 3, D, WD], ['Umyj zęby rano', '🪥', 3, D, ALL], ['Ubierz się samodzielnie', '👕', 3, D, WD], ['Pościel łóżko', '🛏️', 3, D, WD],
+    ['Gotowość do szkoły / przedszkola', '🚸', 5, D, WD], ['Weź witaminy / leki', '💊', 3, D, ALL]],
+  '📚 Szkoła i nauka': [['Odrób lekcje', '📚', 5, D, WD], ['Przygotuj się do sprawdzianu', '📝', 5, D, WD], ['Poczytaj 20 minut', '📖', 5, D, ALL],
+    ['Spakuj plecak na jutro', '🎒', 3, D, SCHOOL_EVE], ['Naucz się słówek', '🔤', 5, D, WD], ['Poćwicz tabliczkę mnożenia', '🧮', 5, D, WD],
+    ['Przygotuj strój na WF', '👟', 3, D, SCHOOL_EVE], ['Poćwicz na instrumencie', '🎹', 5, D, WD]],
+  '🌙 Wieczór': [['Umyj zęby wieczorem', '🪥', 3, D, ALL], ['Kąpiel i gotowość do snu', '🛁', 3, D, ALL], ['Odłóż telefon', '📵', 5, D, ALL],
+    ['Przygotuj ubranie na jutro', '👚', 3, D, SCHOOL_EVE], ['Czyste biurko na wieczór', '🗂️', 3, D, ALL], ['Odłóż zabawki na miejsce', '🧸', 3, D, ALL]],
+  '🧹 Pokój i porządek': [['Posprzątaj pokój', '🧸', 20, H, [6]], ['Odkurz pokój', '🧹', 15, H, [3, 6]], ['Zetrzyj kurze', '🪶', 10, H, [6]],
+    ['Poskładaj pranie', '🧺', 10, H, [2, 5]], ['Brudne ubrania do kosza', '🧦', 3, D, ALL], ['Rozwieś pranie', '👕', 10, H, [1, 4]]],
+  '🍽️ Kuchnia': [['Nakryj do stołu', '🍽️', 10, H, ALL], ['Sprzątnij po posiłku', '🧽', 10, H, ALL], ['Rozpakuj zmywarkę', '🍽️', 10, H, ALL],
+    ['Zapakuj zmywarkę', '🫧', 10, H, ALL], ['Umyj naczynia', '🧽', 15, H, ALL], ['Pomóż przy gotowaniu', '👩‍🍳', 15, H, [0, 6]], ['Umyj śniadaniówkę i bidon', '🥪', 3, D, WD]],
+  '🏡 Dom i ogród': [['Wynieś śmieci', '🗑️', 10, H, [2, 5]], ['Posegreguj śmieci', '♻️', 10, H, [2, 5]], ['Podlej kwiatki', '🪴', 10, H, [1, 4]],
+    ['Pomóż w zakupach', '🛒', 15, H, [6]], ['Pomoc w ogrodzie', '🌳', 20, H, [6]], ['Umyj samochód z rodzicem', '🚗', 20, H, [0]]],
+  '🐾 Zwierzaki': [['Nakarm pieska', '🐶', 10, H, ALL], ['Wyprowadź psa', '🦮', 15, H, ALL], ['Nakarm kotka', '🐱', 10, H, ALL], ['Posprzątaj kuwetę', '🐾', 10, H, ALL],
+    ['Nakarm rybki', '🐠', 5, H, ALL], ['Wyczyść klatkę / terrarium', '🐹', 15, H, [6]]],
+  '💪 Zdrowie i dobre nawyki': [['Ruch na świeżym powietrzu', '🚴', 5, D, ALL], ['Wypij 5 szklanek wody', '💧', 3, D, ALL], ['Zjedz owoc lub warzywo', '🍎', 3, D, ALL],
+    ['Dzień bez słodyczy', '🍭', 5, D, ALL], ['Dobry uczynek', '❤️', 10, H, ALL], ['Pomóż rodzeństwu', '🤝', 10, H, ALL]],
+};
+const TASK_FLAT = Object.values(TASK_CATALOG).flat();
 // najpopularniejsze zajęcia dodatkowe: [nazwa, ikona, czas w min]
 const ACT_CATALOG = [
   ['Piłka nożna', '⚽', 90], ['Basen', '🏊', 60], ['Angielski', '🇬🇧', 60], ['Taniec', '💃', 60], ['Karate / judo', '🥋', 60],
@@ -556,7 +575,7 @@ function pTasks() {
       <div class="grow"><div class="i-title">${esc(t.title)}</div>
       <div class="i-sub">${daysText(t.days)}${t.time ? ' · do ' + t.time : ''} · ⭐ ${t.points}${kidsText(t)}</div></div>
       <button class="icon-btn" data-act="editTask" data-id="${t.id}" aria-label="Edytuj">✏️</button></div>`).join('')}</div>`;
-  }).join('') + `<button class="btn block" data-act="editTask" data-id="">➕ Dodaj obowiązek</button>`;
+  }).join('') + `<button class="btn block" data-act="taskCatalog">➕ Dodaj obowiązek</button>`;
 }
 
 function pActs() {
@@ -785,16 +804,26 @@ function typeAndPoints(t, fresh) {
       </div>`;
 }
 
-function editTaskSheet(id) {
-  const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '⭐', points: 10, days: [...WD], time: '', group: 'home', kids: null };
+function taskCatalogSheet() {
+  const have = new Set(S.tasks.filter((t) => !t.proposed).map((t) => t.title.toLowerCase()));
+  let i = 0;
+  openSheet(`<h2>➕ Jaki obowiązek?</h2>
+    <p class="muted small">Wybierz z listy – potem ustawisz rodzaj, punkty i dni. ✓ = już jest na liście.</p>
+    <button type="button" class="btn ghost block" data-act="taskPreset" data-i="-1">✏️ Własny obowiązek</button>
+    ${Object.entries(TASK_CATALOG).map(([cat, arr]) => `<h3 class="section-title" style="margin:16px 0 6px">${cat}</h3>
+      <div class="act-catalog">${arr.map(([n, ic, pts, g]) => { const idx = i++, on = have.has(n.toLowerCase()); return `<button type="button" data-act="taskPreset" data-i="${idx}" class="${on ? 'have' : ''}">
+        <span>${ic}</span><div>${n}<small>${g === D ? 'podstawowe' : 'dodatkowe'} · ⭐ ${pts}${on ? ' · ✓' : ''}</small></div></button>`; }).join('')}</div>`).join('')}`);
+}
+
+function editTaskSheet(id, preset) {
+  const t = S.tasks.find((x) => x.id === id) || { id: '', title: '', icon: '⭐', points: 10, days: [...WD], time: '', group: 'home', kids: null, ...preset };
   const pk = t.proposed && kidById(t.proposed.by);
   openSheet(`<h2>${t.proposed ? `💡 Propozycja: ${esc(pk?.name || 'dziecko')}` : t.id ? 'Edytuj obowiązek' : 'Nowy obowiązek'}</h2>
   ${t.proposed ? '<p class="muted small">Popraw, jeśli trzeba, ustaw punkty i kliknij „Dodaj zadanie”. Dziecko dostanie powiadomienie.</p>' : ''}
   <form data-form="task" data-id="${t.id}">
-    ${t.id ? '' : `<div class="field"><span class="lbl">Podpowiedzi</span><div class="chips">${TASK_SUGGEST.map(([n, i], idx) => `<button type="button" class="btn sm ghost" data-act="taskSuggest" data-i="${idx}">${i} ${n}</button>`).join('')}</div></div>`}
     <div class="field"><label>Nazwa</label><input class="input" name="title" required maxlength="40" value="${esc(t.title)}" placeholder="np. Podlej kwiatki"></div>
     ${iconPicker(t, TASK_ICONS)}
-    ${typeAndPoints(t, !t.id || t.proposed)}
+    ${typeAndPoints(t, (!t.id && !preset) || t.proposed)}
     <div class="field"><label>Termin (do godz.) – nie musisz</label><input class="input" type="time" name="time" value="${t.time || ''}"></div>
     <div class="field"><span class="lbl">Dni tygodnia</span>${dayChips(t.days)}</div>
     <div class="switch"><span>👀 Wymaga zatwierdzenia rodzica<br><span class="muted small">punkty dopiero po Twoim „OK”</span></span>
@@ -1096,7 +1125,7 @@ const actions = {
   lock: () => { ui.parent = false; render(); },
   editTask: (el) => editTaskSheet(el.dataset.id),
   proposeTask: () => proposeSheet(),
-  addTaskAdult: () => requirePin(() => { ui.tab = 'parent'; ui.ptab = 'tasks'; render(); editTaskSheet(''); }),
+  addTaskAdult: () => requirePin(() => { ui.tab = 'parent'; ui.ptab = 'tasks'; render(); taskCatalogSheet(); }),
   propNo: (el) => requirePin(() => {
     const t = S.tasks.find((x) => x.id === el.dataset.id);
     if (!t || !confirm(`Odrzucić propozycję „${t.title}”?`)) return;
@@ -1115,13 +1144,10 @@ const actions = {
   },
   ptsPick: (el) => { const f = el.closest('form'); f.querySelector('[name=points]').value = el.value; f.dataset.ptsManual = '1'; },
   ptsManual: (el) => { const f = el.closest('form'); f.dataset.ptsManual = '1'; f.querySelectorAll('[name=ptsPick]').forEach((r) => { r.checked = +r.value === +el.value; }); },
-  taskSuggest: (el) => {
-    const [title, icon, pts, group] = TASK_SUGGEST[+el.dataset.i], f = el.closest('form');
-    f.querySelector('[name=title]').value = title; f.querySelector('[name=points]').value = pts;
-    f.querySelector(`[name=group][value=${group}]`).checked = true;
-    f.querySelectorAll('[name=ptsPick]').forEach((r) => { r.checked = +r.value === pts; });
-    const btn = f.querySelector(`.icon-pick button[data-v="${icon}"], .icon-lib button[data-v="${icon}"]`);
-    if (btn) actions.pickEmoji(btn); else f.querySelector('[name=icon]').value = icon;
+  taskCatalog: () => taskCatalogSheet(),
+  taskPreset: (el) => {
+    const c = TASK_FLAT[+el.dataset.i];
+    editTaskSheet('', c ? { title: c[0], icon: c[1], points: c[2], group: c[3], days: [...c[4]] } : undefined);
   },
   editKid: (el) => editKidSheet(el.dataset.id),
   delTask: (el) => { if (confirm('Usunąć ten obowiązek?')) { S.tasks = S.tasks.filter((t) => t.id !== el.dataset.id); save(); closeSheet(); render(); } },
