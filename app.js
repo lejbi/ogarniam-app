@@ -613,6 +613,9 @@ function viewOnboarding() {
       <div class="field"><span class="lbl">Twoje dzieci (dotknij zwierzaka, żeby go zmienić)</span>
         <div id="ob-kids">${obKidRow(0)}</div>
         <button type="button" class="btn ghost sm block" data-act="obAddKid">➕ Dodaj kolejne dziecko</button></div>
+      <div class="field"><label>Kim jesteś dla dzieci?</label>
+        <div class="chips" style="margin-bottom:8px">${CAREGIVERS.slice(0, 4).map(([e, n]) => `<button type="button" class="btn sm ghost" data-act="obWho" data-v="${n}">${e} ${n}</button>`).join('')}</div>
+        <input class="input" name="who" maxlength="24" placeholder="np. Mama" autocomplete="off"></div>
       <div class="field"><label>Ustaw PIN rodzica (4 cyfry)</label>
         <input class="input" name="pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="np. 4821" autocomplete="off" style="font-size:22px;letter-spacing:6px;text-align:center">
         <p class="muted small" style="margin:6px 0 0">PIN chroni panel rodzica – dzieci nie dodadzą sobie punktów. Taki sam PIN obowiązuje na wszystkich telefonach rodziny.</p></div>
@@ -640,9 +643,9 @@ function viewOnboarding() {
     <h1>OGI</h1>
     <p class="muted" style="margin:-8px 0 0;max-width:340px">Cześć! Jestem <b>OGI</b> 🌱 Pomogę ogarnąć dzień: lekcje, zajęcia i obowiązki. Za odhaczone rzeczy są punkty, a punkty = kieszonkowe! 💰</p>
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
-      ${SYNC_AVAILABLE ? `<button type="button" class="btn blue block ob-kid-btn" data-act="famJoin" data-who="kid"><span style="font-size:34px">🧒</span><span>Jestem dzieckiem<br><small>mam kod od mamy lub taty</small></span></button>` : ''}
+      ${SYNC_AVAILABLE ? `<button type="button" class="btn blue block ob-kid-btn" data-act="famJoin" data-who="kid"><span style="font-size:34px">🧒</span><span>Jestem dzieckiem<br><small>mam kod od mamy, taty lub opiekuna</small></span></button>` : ''}
       <button type="button" class="btn block" data-act="obParent">👨‍👩‍👧 Jestem rodzicem – zakładam rodzinę</button>
-      ${SYNC_AVAILABLE ? '<button type="button" class="btn ghost block" data-act="famJoin" data-who="parent">👩 Jestem drugim rodzicem – mam kod</button>' : ''}
+      ${SYNC_AVAILABLE ? '<button type="button" class="btn ghost block" data-act="famJoin" data-who="parent">👵 Jestem drugim rodzicem lub opiekunem – mam kod</button>' : ''}
       <button type="button" class="link-btn" data-act="obSolo">albo używaj OGI tylko na tym telefonie, bez rodziny</button>
     </div>
   </div>`;
@@ -975,12 +978,15 @@ const actions = {
   approveNo: (el) => approve(el.dataset.dk, el.dataset.kid, el.dataset.key, false),
   famCreate: () => createFamily(),
   famJoin: (el) => joinSheet(el.dataset.who),
+  obWho: (el) => { $('[name=who]').value = el.dataset.v; },
   obParent: () => { ui.ob = 'parent'; render(); },
   obSolo: () => { ui.ob = 'solo'; render(); },
   obBack: () => { ui.ob = null; render(); },
   obAddKid: () => { const box = $('#ob-kids'); if (box.children.length < 6) box.insertAdjacentHTML('beforeend', obKidRow(box.children.length)); box.lastElementChild.querySelector('input').focus(); },
   obCycle: (el) => { el.textContent = AVATARS[(AVATARS.indexOf(el.textContent) + 1) % AVATARS.length]; },
   roleSheet: () => roleSheet(false),
+  caregiverSheet: () => caregiverSheet(false),
+  careChip: (el) => { const i = $('#sheet [name=label]'); i.value = el.dataset.v; i.focus(); },
   role: (el) => setRole(el.dataset.role, el.dataset.kid),
   syncNow: async () => { await syncNow(); render(); if (S.sync && !S.sync.error) toast('🔄 Gotowe', 'Dane są aktualne', '#58CC02'); },
   famShare: async () => {
@@ -1122,6 +1128,11 @@ document.addEventListener('submit', (e) => {
   const fd = new FormData(f);
   const days = fd.getAll('days').map(Number);
   const kids = fd.getAll('kids');
+  if (kind === 'caregiver') {
+    const label = String(fd.get('label') || '').trim().slice(0, 24);
+    setRole('parent', null, label).then(() => toast(`${careIco(label)} Gotowe!`, `Ten telefon: ${careName(label)}`, '#58CC02'));
+    return;
+  }
   if (kind === 'join') {
     const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Łączenie…';
     joinFamily(fd.get('code'), f.dataset.who).catch((err) => { btn.disabled = false; btn.textContent = 'Dołącz'; toast('⚠️ Nie udało się dołączyć', err.message, '#FF4B4B'); });
@@ -1139,8 +1150,8 @@ document.addEventListener('submit', (e) => {
     ui.ob = null; ui.parent = true; ui.tab = 'parent'; ui.ptab = 'family';
     save(); render();
     confettiBurst(innerWidth / 2, innerHeight / 3, 120); ding();
-    if (S.sync?.token) { setRole('parent'); toast('🌱 Gotowe!', 'Dzieci dodane do Waszej rodziny.', '#58CC02'); }
-    else if (SYNC_AVAILABLE) createFamily(true);
+    if (S.sync?.token) { setRole('parent', null, String(fd.get('who') || '').trim().slice(0, 24)); toast('🌱 Gotowe!', 'Dzieci dodane do Waszej rodziny.', '#58CC02'); }
+    else if (SYNC_AVAILABLE) createFamily(true, String(fd.get('who') || '').trim().slice(0, 24));
     else toast('🌱 Gotowe!', 'Rodzina założona na tym telefonie.', '#58CC02');
     return;
   }
@@ -1300,17 +1311,18 @@ function newSync(r, role, kid) {
 
 function familyReadySheet(code) {
   openSheet(`<h2>🎉 Rodzina założona!</h2>
-    <p class="muted small">To jest Wasz kod rodziny. Na telefonie <b>dziecka</b> i <b>drugiego rodzica</b>: otwórz <b>${esc(location.host)}</b> → „📲 Mam kod rodziny” → wpisz kod → wybierz, kto używa telefonu.</p>
+    <p class="muted small">To jest Wasz kod rodziny. Na telefonie <b>dziecka</b>, <b>drugiego rodzica</b> lub <b>opiekuna</b> (np. babci, dziadka): otwórz <b>${esc(location.host)}</b> → „📲 Mam kod rodziny” → wpisz kod → wybierz, kto używa telefonu.</p>
     <div class="family-code">${esc(code)}</div>
     <div class="grid2"><button class="btn sm blue" data-act="famShare">📤 Wyślij kod</button><button class="btn sm" data-act="pushOn">🔔 Włącz przypomnienia</button></div>
     <p class="muted small">Kod zawsze znajdziesz w: Rodzic → 📱 Rodzina.${IS_IOS ? ' Na iPhonie przypomnienia działają po dodaniu OGI do ekranu początkowego.' : ''}</p>
     <div class="actions"><button class="btn ghost" data-act="closeSheet">Gotowe</button></div>`);
 }
 
-async function createFamily(first) {
+async function createFamily(first, label) {
   try {
     const r = await api('/api/family', { role: 'parent' });
     S.sync = newSync(r, 'parent');
+    if (label) { S.sync.label = label; api('/api/me', { role: 'parent', label }).catch(() => {}); }
     save(); // wszystkie dane trafiają do kolejki wysyłki
     await syncNow();
     ui.devices = null;
@@ -1328,9 +1340,25 @@ async function joinFamily(code, who) {
   await syncNow();
   if (S.sync?.error) throw new Error(S.sync.error);
   render();
-  if (who === 'parent') { closeSheet(); await setRole('parent'); toast('🎉 Połączono!', 'Ten telefon to telefon rodzica.', '#58CC02'); }
+  if (who === 'parent') caregiverSheet(true);
   else if (who === 'kid') kidPickSheet();
   else roleSheet(true);
+}
+
+const CAREGIVERS = [['👩', 'Mama'], ['👨', 'Tata'], ['👵', 'Babcia'], ['👴', 'Dziadek'], ['👩‍🦰', 'Ciocia'], ['🧔', 'Wujek'], ['🧑‍🍼', 'Niania']];
+// emoji dla podpisu opiekuna („Babcia Ela” -> 👵)
+const careIco = (label) => (CAREGIVERS.find(([, n]) => String(label || '').toLowerCase().startsWith(n.toLowerCase())) || ['👨‍👩‍👧'])[0];
+const careName = (label) => label || 'Rodzic';
+
+function caregiverSheet(first) {
+  const cur = S.sync?.label || '';
+  openSheet(`<h2>${first ? '🎉 Połączono! ' : ''}Kim jesteś dla dzieci?</h2>
+    <p class="muted small">Ten telefon będzie miał uprawnienia rodzica: zatwierdzanie zadań, podgląd postępów i przypomnienia. Panel rodzica otwiera się wspólnym PIN-em rodziny.</p>
+    <form data-form="caregiver">
+      <div class="chips" style="margin:10px 0">${CAREGIVERS.map(([e, n]) => `<button type="button" class="btn sm ghost" data-act="careChip" data-v="${n}">${e} ${n}</button>`).join('')}</div>
+      <div class="field"><label>Podpis (możesz dopisać imię)</label><input class="input" name="label" maxlength="24" value="${esc(cur)}" placeholder="np. Babcia Ela" autocomplete="off"></div>
+      <div class="actions"><button class="btn" type="submit">Zapisz</button></div>
+    </form>`);
 }
 
 function kidPickSheet() {
@@ -1346,13 +1374,13 @@ function kidPickSheet() {
     <p class="muted small" style="text-align:center;margin-top:14px">Jesteś rodzicem? <button class="link-btn" data-act="roleSheet">Wybierz inaczej</button></p>`);
 }
 
-async function setRole(role, kid) {
+async function setRole(role, kid, label) {
   const sy = S.sync;
   if (!sy) return;
-  sy.role = role; sy.kid = role === 'kid' ? kid : null;
+  sy.role = role; sy.kid = role === 'kid' ? kid : null; sy.label = role === 'parent' ? label || null : null;
   if (role === 'kid' && kidById(kid)) S.currentKid = kid;
   persist();
-  try { await api('/api/me', { role, kid: sy.kid }); ui.devices = null; } catch (e) { toast('⚠️ Błąd', e.message, '#FF4B4B'); }
+  try { await api('/api/me', { role, kid: sy.kid, label: sy.label }); ui.devices = null; } catch (e) { toast('⚠️ Błąd', e.message, '#FF4B4B'); }
   closeSheet(); render();
 }
 
@@ -1361,7 +1389,7 @@ function roleSheet(first) {
   openSheet(`<h2>${first ? '🎉 Połączono! ' : ''}Kto używa tego telefonu?</h2>
     <p class="muted small">Dzięki temu przypomnienia trafią do właściwej osoby.</p>
     <div class="list">
-      <button class="item" data-act="role" data-role="parent" style="text-align:left${sy.role === 'parent' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">👨‍👩‍👧</span><div class="grow"><div class="i-title">Rodzic</div><div class="i-sub">mama lub tata – zatwierdzanie zadań, podgląd postępów</div></div></button>
+      <button class="item" data-act="caregiverSheet" style="text-align:left${sy.role === 'parent' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">👨‍👩‍👧</span><div class="grow"><div class="i-title">Rodzic lub opiekun</div><div class="i-sub">mama, tata, babcia, dziadek, niania… – zatwierdzanie zadań, podgląd postępów</div></div></button>
       ${S.kids.map((k) => `<button class="item" data-act="role" data-role="kid" data-kid="${k.id}" style="text-align:left${sy.role === 'kid' && sy.kid === k.id ? ';border-color:var(--blue)' : ''}">
         <span class="avatar" style="background:${k.color}">${k.avatar}</span><div class="grow"><div class="i-title">${esc(k.name)}</div><div class="i-sub">telefon dziecka – przypomnienia o zadaniach</div></div></button>`).join('')}
       <button class="item" data-act="role" data-role="shared" style="text-align:left${sy.role === 'shared' ? ';border-color:var(--blue)' : ''}"><span class="i-ico">🏠</span><div class="grow"><div class="i-title">Wspólny (np. tablet)</div><div class="i-sub">przypomnienia dla wszystkich dzieci</div></div></button>
@@ -1370,9 +1398,9 @@ function roleSheet(first) {
 
 function joinSheet(who) {
   const kid = who === 'kid';
-  openSheet(`<h2>${kid ? '🧒 Cześć! Dołącz do swojej rodziny' : who === 'parent' ? '👩 Dołącz jako drugi rodzic' : '🔑 Dołącz do rodziny'}</h2>
+  openSheet(`<h2>${kid ? '🧒 Cześć! Dołącz do swojej rodziny' : who === 'parent' ? '👵 Dołącz jako rodzic lub opiekun' : '🔑 Dołącz do rodziny'}</h2>
     ${kid ? `<div style="text-align:center">${mascot('happy', 80)}</div>
-    <p class="small"><b>1.</b> Poproś mamę lub tatę o <b>kod rodziny</b> – to 8 znaków, np. <b>K7P4-2MXQ</b>.<br><b>2.</b> Wpisz go poniżej i kliknij <b>Dołącz</b>.<br><b>3.</b> Wybierz siebie – i gotowe! 🎉</p>
+    <p class="small"><b>1.</b> Poproś mamę, tatę lub opiekuna (np. babcię) o <b>kod rodziny</b> – to 8 znaków, np. <b>K7P4-2MXQ</b>.<br><b>2.</b> Wpisz go poniżej i kliknij <b>Dołącz</b>.<br><b>3.</b> Wybierz siebie – i gotowe! 🎉</p>
     <p class="muted small">Rodzic znajdzie kod na swoim telefonie: Rodzic → 📱 Rodzina.</p>`
     : '<p class="muted small">Kod znajdziesz na telefonie rodzica, który założył rodzinę: Rodzic → 📱 Rodzina.</p>'}
     <form data-form="join" data-who="${who || ''}">
@@ -1423,22 +1451,22 @@ function pFamily() {
   if (!sy?.token) {
     return `<section class="card"><h3>📱 Połącz telefony rodziny</h3>
       <p class="muted small">Rodzic i dziecko widzą te same zadania, punkty i kieszonkowe – każde na swoim telefonie. Bez e-maili i haseł, wystarczy kod rodziny.</p>
-      <ol class="small muted" style="padding-left:18px;margin:8px 0 14px"><li>Na tym telefonie utwórz rodzinę.</li><li>Na telefonie dziecka wybierz „Mam kod rodziny” i wpisz kod.</li></ol>
+      <ol class="small muted" style="padding-left:18px;margin:8px 0 14px"><li>Na tym telefonie utwórz rodzinę.</li><li>Na telefonie dziecka, drugiego rodzica albo opiekuna (np. babci) wybierz „Mam kod” i wpisz kod.</li></ol>
       <button class="btn block" data-act="famCreate">➕ Utwórz rodzinę</button>
       <div style="height:10px"></div>
       <button class="btn ghost block" data-act="famJoin">🔑 Mam już kod rodziny</button></section>`;
   }
   if (!ui.devLoading && (!ui.devAt || Date.now() - ui.devAt > 30000)) setTimeout(loadDevices, 0);
-  const roleLabel = sy.role === 'parent' ? '👨‍👩‍👧 Rodzic' : sy.role === 'kid' ? `${kidById(sy.kid)?.avatar || '👧'} Telefon dziecka: ${esc(kidById(sy.kid)?.name || '')}` : '🏠 Wspólny';
+  const roleLabel = sy.role === 'parent' ? `${careIco(sy.label)} ${esc(careName(sy.label))}` : sy.role === 'kid' ? `${kidById(sy.kid)?.avatar || '👧'} Telefon dziecka: ${esc(kidById(sy.kid)?.name || '')}` : '🏠 Wspólny';
   const last = sy.lastOk ? new Date(sy.lastOk).toTimeString().slice(0, 5) : '–';
   const dirty = Object.keys(sy.dirty || {}).length;
   const status = sy.error ? `<span class="sync-dot err"></span>Problem: ${esc(sy.error)}`
     : !navigator.onLine ? '<span class="sync-dot off"></span>Brak internetu – zmiany wyślą się później'
       : `<span class="sync-dot"></span>Zsynchronizowano o ${last}${dirty ? ` · w kolejce: ${dirty}` : ''}`;
-  const roleIco = (d) => (d.role === 'parent' ? '👨‍👩‍👧' : d.role === 'kid' ? kidById(d.kid)?.avatar || '👧' : '🏠');
-  const roleTxt = (d) => (d.role === 'parent' ? 'Rodzic' : d.role === 'kid' ? `Dziecko: ${esc(kidById(d.kid)?.name || '?')}` : 'Wspólny');
+  const roleIco = (d) => (d.role === 'parent' ? careIco(d.label) : d.role === 'kid' ? kidById(d.kid)?.avatar || '👧' : '🏠');
+  const roleTxt = (d) => (d.role === 'parent' ? esc(careName(d.label)) : d.role === 'kid' ? `Dziecko: ${esc(kidById(d.kid)?.name || '?')}` : 'Wspólny');
   return `<section class="card"><h3>🔑 Kod rodziny</h3>
-      <p class="muted small" style="margin:6px 0 0">Na kolejnym telefonie: otwórz OGI → „Mam kod rodziny” i wpisz:</p>
+      <p class="muted small" style="margin:6px 0 0">Na telefonie dziecka, drugiego rodzica lub opiekuna: otwórz OGI → „Mam kod” i wpisz:</p>
       <div class="family-code">${esc(sy.code || '')}</div>
       <div class="grid2"><button class="btn sm blue" data-act="famShare">📤 Wyślij kod</button><button class="btn sm ghost" data-act="famNewCode">🔄 Nowy kod</button></div></section>
     <section class="card"><h3>📱 Ten telefon</h3>
